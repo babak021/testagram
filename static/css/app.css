@@ -2393,5 +2393,8 @@ a.pico{text-decoration:none}
 .sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap,16px);align-items:stretch}
 .sgrid>*{min-width:0;margin:0!important;max-width:none!important}
 @media (max-width:900px){.sgrid{grid-template-columns:1fr}}
-.tpl-trig{grid-template-columns:1fr}.tplform textarea{width:100%}.tplform .check{display:flex;gap:8px;align-items:center;margin-top:10px}
+.tpl-trig{grid-template-columns:1fr}
+.field .modes .mode{padding:14px 18px;padding-inline-start:52px;font-size:inherit;color:var(--t1)}   /* `.field label` padding must not pull the text under the radio dot */
+.field .modes .mode input{position:absolute;opacity:0;width:1px;height:1px}
+.field .modes .mode::before{top:50%;transform:translateY(-50%);box-shadow:inset 0 0 0 1.5px var(--t2),inset 2px 2px 4px var(--cs-d)}.tplform textarea{width:100%}.tplform .check{display:flex;gap:8px;align-items:center;margin-top:10px}
 .sgrid>.sfull{grid-column:1/-1}
