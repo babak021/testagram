@@ -1,13 +1,10 @@
 {% extends "base.html" %}
-{% block title %}راه‌اندازی{% endblock %}
+{% block title %}سوپرادمین{% endblock %}
 {% block body %}
 <div class="login">
   {% include "_login_hero.html" %}
-  <form method="post" class="g card fade-in" style="width:min(460px,100%)" novalidate>
+  <form method="post" class="g card fade-in setup-card" novalidate>
     {% csrf_token %}
-    <div class="brand" style="padding:0 0 20px"><i aria-hidden="true">د</i>دایرکت</div>
-    <h1>راه‌اندازی اولیه</h1>
-    <p class="muted" style="margin-bottom:24px;font-size:14px">نام کاربری و رمز سوپرادمین را وارد کنید. نام و تصویر پیج بعد از اتصال حساب، خودکار گرفته می‌شود. این صفحه فقط یک‌بار نمایش داده می‌شود</p>
 
     <div class="field"><label for="id_username">نام کاربری</label>
       <input type="text" name="username" id="id_username" dir="ltr" autocomplete="username" maxlength="32" value="{{ f.username.value|default:'' }}" required>

@@ -2375,3 +2375,12 @@ nav.seg.tabs a.on{font-weight:800}
 
 /* mixed-language messages: punctuation stays with the sentence, not the page direction */
 .bub p,.ix-item small bdi,.ix-msgs p{unicode-bidi:plaintext;text-align:start}
+
+/* setup card: only three fields, so it never needs an inner scrollbar */
+body:has(.login) .login .card.setup-card{width:min(420px,100%);max-height:none;overflow:visible;padding:28px 30px}
+.setup-card .field:last-of-type{margin-bottom:12px}
+@media(max-height:640px){.login:has(.setup-card){align-items:start;padding-bottom:64px}}
+
+/* setup submit: always visible; disabled = clearly muted, enabled = solid accent */
+.setup-card #go{background:var(--accent);color:var(--on-accent,#fff);border:0;opacity:1;min-height:44px;font-weight:700}
+.setup-card #go:disabled{background:var(--surface2);color:var(--t2);border:1px dashed var(--edge);box-shadow:none;opacity:1}
