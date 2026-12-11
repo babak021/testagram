@@ -11,10 +11,10 @@ from core.models import Behavior
 class Reminder(TestCase):
     def setUp(self):
         Behavior.load()
-        self.tg = Account.objects.create(kind="tg", external_id="T", username="bot")
+        self.tg = Account.objects.create(kind="ig", external_id="T", username="bot")   # reminders are an Instagram campaign feature; WA/TG templates hand off to a human
         self.rule = Rule.objects.create(account=self.tg, name="r", trigger="dm", keywords=["قیمت"], messages=["لیست"],
                                         reminders=["یادآوری یک"], repeat="always")  # even a stale "always" must not loop
-        self.c = Contact.objects.create(account=self.tg, external_id="1")
+        self.c = Contact.objects.create(account=self.tg, external_id="1", conversation_id="cv", last_inbound=__import__("django.utils.timezone", fromlist=["x"]).now())
         self.n = 0
 
     def say(self, t):

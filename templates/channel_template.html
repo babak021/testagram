@@ -1,23 +1,115 @@
 {% extends "base.html" %}{% load ui %}
 {% block title %}{% if r %}ویرایش قالب{% else %}قالب جدید{% endif %} {{ label }}{% endblock %}
 {% block content %}
+<form method="post" id="tpl" class="tpl tpl-{{ kind }}" autocomplete="off" novalidate>{% csrf_token %}
 <div class="top"><a class="btn sm back" href="{{ base }}?tab=reply">→ {{ label }}</a><div><h1>{% if r %}ویرایش قالب{% else %}قالب جدید{% endif %} {{ label }}</h1></div></div>
+<div class="g pad tpl-info" role="note"><b>قالب چطور کار می‌کند؟</b>
+  <ul><li>هر قالب برای هر مخاطب <b>فقط یک‌بار</b> ارسال می‌شود.</li>
+  <li>اگر مخاطب بعد از آن دوباره پیام بدهد، یا پیامش به هیچ قالبی نخورد، ربات برای او خاموش می‌شود و گفتگو به <b>نیروی انسانی</b> ارجاع می‌شود (اعلان می‌گیرید و در بخش گفتگوها با شمارنده دیده می‌شود).</li>
+  <li>در یک قالب می‌توانید تا ۵ پیام <b>پشت‌سرهم</b> بسازید؛ با فاصلهٔ کوتاه و «در حال نوشتن…» ارسال می‌شوند.</li>
+  {% if kind == "tg" %}<li>دکمه‌های بدون لینک پاسخ خودشان را دارند و جزو همین قالب حساب می‌شوند.</li>{% endif %}
+  <li>اگر «نحوهٔ پاسخ‌گویی» روی هوش مصنوعی باشد، به‌جای ارجاع، هوش مصنوعی ادامهٔ گفتگو را جواب می‌دهد.</li></ul></div>
 {% if not acc and not r %}<p class="warnbox">{{ label }} هنوز وصل نیست؛ برای ذخیرهٔ قالب اول آن را در <a href="/settings/?tab=connect">تنظیمات ← اتصال‌ها</a> وصل کنید.</p>{% endif %}
-<form method="post" class="sgrid tplform" autocomplete="off" novalidate>{% csrf_token %}
-  {% if f.non_field_errors %}<div class="flash error" style="grid-column:1/-1">{{ f.non_field_errors|join:" " }}</div>{% endif %}
-  <section class="g pad">
-    <div class="field"><label for="{{ f.name.id_for_label }}">{{ f.name.label }}</label>{{ f.name }}{% for e in f.name.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
-    <div class="field"><span class="lbl">{{ f.trigger.label }}</span><div class="modes tpl-trig">{% for c in f.trigger %}<label class="mode">{{ c.tag }}<b>{{ c.choice_label }}</b></label>{% endfor %}</div></div>
-    <div class="field" id="kwBox"><label for="{{ f.keywords_t.id_for_label }}">{{ f.keywords_t.label }}</label>{{ f.keywords_t }}{% for e in f.keywords_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">اگر پیام یکی از این کلمه‌ها را داشته باشد این قالب ارسال می‌شود.</span></div>
-    <label class="check">{{ f.active }} <span>{{ f.active.label }}</span></label>
-    <label class="check">{{ f.instant }} <span>{{ f.instant.label }}</span></label>
+<div class="mc-bar">
+  <div class="mc-name"><input type="text" name="name" maxlength="80" required placeholder="نام قالب (مثلاً: خوشامد)" aria-label="نام قالب" value="{{ f.name.value|default:'' }}"></div>
+  <label class="check mc-on">{{ f.active }} <span>فعال</span></label>
+  <button class="btn pr">ذخیره</button>
+</div>
+<p class="flash error" id="formErr" role="alert" {% if not f.errors %}hidden{% endif %}>{% for k, es in f.errors.items %}{% for e in es %}{{ e }} {% endfor %}{% endfor %}</p>
+<div class="mc-grid">
+<div class="flow">
+  <section class="node trig"><header><i class="ico">⚡</i><b>وقتی مخاطب…</b></header>
+    <div class="body">
+      <div class="modes tpl-trig" role="radiogroup" aria-label="{{ f.trigger.label }}">{% for c in f.trigger %}<label class="mode">{{ c.tag }}<b>{{ c.choice_label }}</b></label>{% endfor %}</div>
+      <div class="field" id="kwBox"><label for="{{ f.keywords_t.id_for_label }}">کلمات کلیدی <small>(هر خط یکی؛ شامل‌بودن کافی است)</small></label>{{ f.keywords_t }}<div class="kwchips" id="kwChips" aria-hidden="true"></div></div>
+    </div>
   </section>
-  <section class="g pad">
-    <div class="field"><label for="{{ f.messages_t.id_for_label }}">{{ f.messages_t.label }}</label>{{ f.messages_t }}{% for e in f.messages_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">برای چند نسخهٔ متفاوت، بین آن‌ها یک خط <bdi class="ltr">===</bdi> بگذارید؛ هر بار یکی به‌تصادف ارسال می‌شود. <bdi class="ltr">{% templatetag openvariable %}name{% templatetag closevariable %}</bdi> نام مخاطب است.</span></div>
-    <div class="field"><label for="{{ f.buttons_t.id_for_label }}">{{ f.buttons_t.label }}</label>{{ f.buttons_t }}{% for e in f.buttons_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">{{ f.buttons_t.help_text }}</span></div>
-    <div class="actions"><button class="btn pr">ذخیره</button></div>
+  <section class="node msg"><header><i class="ico">✉</i><b>پیام‌ها</b><small>تا ۵ پیام پشت‌سرهم</small></header>
+    <div class="body">
+      <div id="vars"></div>
+      <div class="tpl-tools"><button type="button" class="btn sm ghost" id="addVar">+ پیام بعدی</button>
+        <button type="button" class="btn sm ghost" data-ins="{% templatetag openvariable %}name{% templatetag closevariable %}">+ نام مخاطب</button>
+        {% if kind == "tg" %}<button type="button" class="btn sm ghost" data-ins="{% templatetag openvariable %}username{% templatetag closevariable %}">+ یوزرنیم</button>{% endif %}</div>
+      {{ f.messages_t }}
+    </div>
   </section>
+  {% if kind == "tg" %}
+  <section class="node step"><header><i class="ico">▦</i><b>دکمه‌ها</b><small>اختیاری؛ حداکثر ۶</small></header>
+    <div class="body"><div id="btns"></div>
+      <button type="button" class="btn sm ghost" id="addBtn">+ افزودن دکمه</button>
+      <p class="help">دکمهٔ لینک‌دار صفحه را باز می‌کند. دکمهٔ بدون لینک با زدنش «پاسخ این دکمه» را می‌فرستد.</p>
+      {{ f.buttons_j }}</div>
+  </section>
+  {% else %}<input type="hidden" name="buttons_j" value="[]"><p class="help tpl-note">واتس‌اپ شخصی دکمه نمایش نمی‌دهد؛ قالب واتس‌اپ فقط متن است. برای لینک، آن را داخل متن بنویسید.</p>{% endif %}
+  <section class="node rem"><header><i class="ico">⏱</i><b>زمان ارسال</b></header>
+    <div class="body"><label class="check">{{ f.instant }} <span>{{ f.instant.label }}</span></label>
+      <p class="help">در حالت عادی، پاسخ با تأخیر و «در حال نوشتن…» مثل یک انسان ارسال می‌شود.</p></div>
+  </section>
+  {% if r %}<div class="tpl-del"><button type="submit" form="delf" class="btn sm ghost danger">حذف این قالب</button></div>{% endif %}
+</div>
+<aside class="mc-side">
+  <div class="phone-wrap">
+    <div class="iph" aria-live="polite" aria-label="پیش‌نمایش">
+      <i class="iph-btn l1"></i><i class="iph-btn l2"></i><i class="iph-btn r1"></i>
+      <div class="iph-screen ch-{{ kind }}">
+        <div class="iph-island"></div>
+        <div class="iph-status"><b>۹:۴۱</b><span class="iph-sig"><i></i><i></i><i></i><i></i><span class="iph-batt"></span></span></div>
+        <div class="iph-head"><span class="iph-back">‹</span><i class="iph-av" aria-hidden="true"></i><div><b>{{ data.page }}</b><small>{% if kind == "tg" %}ربات{% else %}آنلاین{% endif %}</small></div></div>
+        <div class="iph-body" id="pv"></div>
+        <div class="iph-input"><span>پیام</span><i></i></div>
+        <div class="iph-home"></div>
+      </div>
+    </div>
+    <div class="pv-tools"><button type="button" class="btn sm ghost" id="pvReset">از اول</button></div>
+  </div>
+</aside>
+</div>
 </form>
-{% if r %}<form method="post" class="g pad" style="margin-top:16px" onsubmit="return confirm('قالب «{{ r.name|escapejs }}» حذف شود؟')">{% csrf_token %}<input type="hidden" name="act" value="delete"><button class="btn danger">حذف قالب</button></form>{% endif %}
-<script>(function(){var k=document.getElementById("kwBox");function u(){var v=(document.querySelector("[name=trigger]:checked")||{}).value;k.hidden=v!=="dm"}document.querySelectorAll("[name=trigger]").forEach(function(x){x.addEventListener("change",u)});u()})()</script>
+{% if r %}<form method="post" id="delf" onsubmit="return confirm('قالب «{{ r.name|escapejs }}» حذف شود؟')">{% csrf_token %}<input type="hidden" name="act" value="delete"></form>{% endif %}
+{{ data|json_script:"tplData" }}
+{% verbatim %}<script>(function(){
+var D=JSON.parse(document.getElementById("tplData").textContent),TG=D.kind==="tg",F=document.getElementById("tpl"),
+msgs=(D.msgs&&D.msgs.length?D.msgs:[""]).slice(0,5),opts=(D.opts||[]).slice(0,6),vi=0,tapped=null,
+$=function(s){return document.querySelector(s)},h=function(t,a,k){var e=document.createElement(t);for(var x in a||{})x==="text"?e.textContent=a[x]:e.setAttribute(x,a[x]);(k||[]).forEach(function(c){e.appendChild(c)});return e},
+FA="۰۱۲۳۴۵۶۷۸۹",fa=function(n){return String(n).replace(/\d/g,function(d){return FA[d]})},CAP=TG?4000:3000,last=null;
+function sub(t){return t.replace(/\{\{name\}\}/g,"مریم").replace(/\{\{username\}\}/g,"@maryam")}
+function vars(){var box=$("#vars");box.textContent="";msgs.forEach(function(m,i){
+  var ta=h("textarea",{rows:3,maxlength:CAP,"aria-label":"متن پاسخ "+(i+1),placeholder:i?"پیام "+fa(i+1)+" (بعد از پیام قبلی ارسال می‌شود)":"سلام {{name}} 👋\nممنون از پیامت."}),cnt=h("small",{class:"tpl-cnt"});
+  ta.value=m;var up=function(){msgs[i]=ta.value;cnt.textContent=fa(ta.value.length)+" / "+fa(CAP);vi=i;pv()};ta.oninput=up;ta.onfocus=function(){last=ta;vi=i;pv()};
+  var row=h("div",{class:"tpl-var"},[h("div",{class:"tpl-vh"},[h("b",{text:"پیام "+fa(i+1)}),cnt])]),wrap=row;
+  wrap.appendChild(ta);if(msgs.length>1){var x=h("button",{type:"button",class:"x","aria-label":"حذف نسخه"});x.textContent="✕";x.onclick=function(){msgs.splice(i,1);vars();pv()};row.firstChild.appendChild(x)}
+  box.appendChild(row);cnt.textContent=fa(m.length)+" / "+fa(CAP);if(!last)last=ta});
+  $("#addVar").hidden=msgs.length>=5}
+$("#addVar").onclick=function(){msgs.push("");vars();var t=document.querySelectorAll("#vars textarea");t[t.length-1].focus()};
+document.querySelectorAll("[data-ins]").forEach(function(b){b.onclick=function(){var t=last||$("#vars textarea");if(!t)return;var s=t.selectionStart||t.value.length;t.value=t.value.slice(0,s)+b.dataset.ins+t.value.slice(t.selectionEnd||s);t.focus();t.dispatchEvent(new Event("input"))}});
+function btns(){if(!TG)return;var box=$("#btns");box.textContent="";opts.forEach(function(o,i){
+  var t=h("input",{type:"text",maxlength:30,placeholder:"عنوان دکمه","aria-label":"عنوان دکمه "+(i+1)}),u=h("input",{type:"url",dir:"ltr",placeholder:"https://… (اختیاری)","aria-label":"لینک دکمه "+(i+1)}),
+      r=h("textarea",{rows:2,maxlength:1000,placeholder:"پاسخ این دکمه (وقتی لینک ندارد)","aria-label":"پاسخ دکمه "+(i+1)});
+  t.value=o.title||"";u.value=o.url||"";r.value=o.reply||"";r.hidden=!!o.url;
+  t.oninput=function(){o.title=t.value;pv()};u.oninput=function(){o.url=u.value.trim();r.hidden=!!o.url;pv()};r.oninput=function(){o.reply=r.value;pv()};
+  var up=h("button",{type:"button",class:"btn sm ghost","aria-label":"بالا"});up.textContent="↑";up.disabled=!i;up.onclick=function(){opts.splice(i-1,0,opts.splice(i,1)[0]);btns();pv()};
+  var x=h("button",{type:"button",class:"btn sm ghost danger","aria-label":"حذف دکمه"});x.textContent="✕";x.onclick=function(){opts.splice(i,1);btns();pv()};
+  box.appendChild(h("div",{class:"tpl-btn"},[h("div",{class:"tpl-btnrow"},[h("span",{class:"tpl-n",text:fa(i+1)}),t,up,x]),u,r]))});
+  $("#addBtn").hidden=opts.length>=6}
+if(TG)$("#addBtn").onclick=function(){opts.push({title:"",url:"",reply:""});btns();var a=document.querySelectorAll("#btns input[type=text]");a[a.length-1].focus()};
+function trig(){return(F.querySelector("[name=trigger]:checked")||{}).value}
+function kws(){return F.keywords_t.value.split("\n").map(function(x){return x.trim()}).filter(Boolean)}
+function pv(){var b=$("#pv");b.textContent="";var t=trig(),k=kws();
+  b.appendChild(h("div",{class:"ch-in",text:t==="dm"?(k.length?"سلام، "+k[0]+" چنده؟":"…پیامی با کلمهٔ کلیدی"):t==="welcome"?"سلام":"یه سؤال داشتم"}));
+  var list=msgs.map(function(x){return sub(x.trim())}).filter(Boolean);if(!list.length)list=["متن پیام اینجا دیده می‌شود"];
+  list.forEach(function(m,i){var bub=h("div",{class:"ch-out"},[document.createTextNode(m)]);bub.appendChild(h("small",{class:"ch-t",text:"۹:۴"+fa(2+i)+(TG?"":"  ✓✓")}));b.appendChild(bub)});
+  var vis=opts.filter(function(o){return (o.title||"").trim()});
+  if(TG&&vis.length){var kb=h("div",{class:"ch-kb"});vis.forEach(function(o){var x=h("button",{type:"button"});x.textContent=o.title+(o.url?" ↗":"");x.onclick=function(){if(!o.url){tapped=o;pv()}};kb.appendChild(x)});b.appendChild(kb)}
+  if(tapped&&TG){b.appendChild(h("div",{class:"ch-in",text:tapped.title}));b.appendChild(h("div",{class:"ch-out",text:sub(tapped.reply||"(برای این دکمه پاسخی ننوشته‌اید)")}))}
+  b.appendChild(h("div",{class:"ch-in",text:"ممنون، یه سؤال دیگه…"}));b.appendChild(h("div",{class:"ch-sys",text:"ربات متوقف شد · ارجاع به پشتیبان انسانی"}));
+  b.scrollTop=b.scrollHeight}
+$("#pvReset").onclick=function(){tapped=null;pv()};
+function kwUI(){$("#kwBox").hidden=trig()!=="dm";var c=$("#kwChips");c.textContent="";kws().forEach(function(k){c.appendChild(h("span",{text:k}))})}
+F.addEventListener("change",function(e){if(e.target.name==="trigger"){kwUI();pv()}});F.keywords_t.addEventListener("input",function(){kwUI();pv()});
+F.addEventListener("submit",function(e){var err=$("#formErr"),bad="";F.messages_t.value=msgs.map(function(x){return x.trim()}).filter(Boolean).join("\n---\n");
+  if(TG)F.buttons_j.value=JSON.stringify(opts.filter(function(o){return (o.title||"").trim()}));
+  if(!F.name.value.trim())bad="نام قالب را بنویسید";else if(trig()==="dm"&&!kws().length)bad="حداقل یک کلمهٔ کلیدی بنویسید";else if(!F.messages_t.value)bad="متن پاسخ را بنویسید";
+  else if(TG&&opts.some(function(o){return o.url&&!/^https?:\/\//.test(o.url)}))bad="لینک دکمه باید با http یا https شروع شود";
+  if(bad){e.preventDefault();err.textContent=bad;err.hidden=false;err.scrollIntoView({block:"center"})}});
+vars();btns();kwUI();pv()})()</script>{% endverbatim %}
 {% endblock %}

@@ -1029,46 +1029,66 @@ TPL_TRIGGERS = [("dm", "پیام شامل کلمهٔ کلیدی"), ("welcome", "
 
 
 class ChannelTemplateForm(forms.Form):
+    """WhatsApp/Telegram template. The page script fills the hidden fields; every value is re-validated here."""
     name = forms.CharField(label="نام قالب", max_length=80, error_messages={"required": "نام قالب را بنویسید"})
     trigger = forms.ChoiceField(label="چه زمانی ارسال شود؟", choices=TPL_TRIGGERS, widget=forms.RadioSelect, initial="dm")
-    keywords_t = forms.CharField(label="کلمات کلیدی (هر خط یکی)", required=False, widget=forms.Textarea(attrs={"rows": 3, "placeholder": "قیمت\nلیست"}))
-    messages_t = forms.CharField(label="متن پاسخ", widget=forms.Textarea(attrs={"rows": 6, "placeholder": "سلام {{name}} 👋\nلیست قیمت…"}),
-                                 error_messages={"required": "متن پاسخ را بنویسید"})
-    buttons_t = forms.CharField(label="گزینه‌ها (هر خط: عنوان | لینک اختیاری)", required=False, widget=forms.Textarea(attrs={"rows": 3, "placeholder": "قیمت‌ها\nسایت ما | https://example.com"}))
+    keywords_t = forms.CharField(label="کلمات کلیدی", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    messages_t = forms.CharField(required=False, widget=forms.HiddenInput)
+    buttons_j = forms.CharField(required=False, widget=forms.HiddenInput)
     instant = forms.BooleanField(label="فوری (بدون تأخیر انسانی)", required=False)
     active = forms.BooleanField(label="فعال", required=False, initial=True)
+    MAX_OPT = 6
 
     def __init__(self, *a, kind="wa", **kw):
         super().__init__(*a, **kw)
         self.kind = kind
-        if kind == "wa":
-            self.fields["buttons_t"].help_text = "واتس‌اپ دکمه نشان نمی‌دهد؛ گزینه‌ها به‌صورت فهرست شماره‌دار زیر متن ارسال می‌شوند."
-        else:
-            self.fields["buttons_t"].help_text = "در تلگرام به‌صورت دکمهٔ زیر پیام نمایش داده می‌شوند."
 
     def clean_messages_t(self):
-        xs = [m.strip() for m in self.cleaned_data["messages_t"].replace("\r", "").replace("\x00", "").split("\n===\n") if m.strip()]
-        if not xs:
-            raise ValidationError("حداقل یک متن لازم است")
-        if len(xs) > 5:
-            raise ValidationError("حداکثر ۵ نسخه")
+        """Up to 5 messages sent one after another (stored as one text joined by ---, which the sender splits)."""
+        parts = [m.strip() for m in self.cleaned_data["messages_t"].replace("\r", "").replace("\x00", "").split("\n---\n") if m.strip()]
+        if not parts:
+            raise ValidationError("متن پاسخ را بنویسید")
+        if len(parts) > 5:
+            raise ValidationError("حداکثر ۵ پیام پشت‌سرهم")
         cap = 4000 if self.kind == "tg" else 3000
-        if any(len(x) > cap for x in xs):
-            raise ValidationError(f"هر متن حداکثر {cap} حرف است")
-        return xs
+        if any(len(x) > cap for x in parts):
+            raise ValidationError(f"هر پیام حداکثر {cap} حرف است")
+        return ["\n---\n".join(parts)]
 
-    def clean_buttons_t(self):
-        out = []
-        for line in _lines(self.cleaned_data["buttons_t"]):
-            t, _, u = (x.strip() for x in line.partition("|"))
+    def clean_buttons_j(self):
+        """[{title, url?, reply?}] -> (buttons, flow). An option without a link may carry its own reply (sent when it is tapped / its number is sent)."""
+        import json as _j
+        try:
+            raw = _j.loads(self.cleaned_data["buttons_j"] or "[]")
+        except ValueError:
+            raise ValidationError("گزینه‌ها نامعتبرند")
+        if self.kind != "tg":   # personal WhatsApp shows no buttons: WhatsApp templates are text only
+            return [], {}
+        if not isinstance(raw, list) or len(raw) > self.MAX_OPT:
+            raise ValidationError(f"حداکثر {self.MAX_OPT} گزینه")
+        btns, flow, seen = [], {}, set()
+        for x in raw:
+            if not isinstance(x, dict):
+                continue
+            t = str(x.get("title") or "").replace("\x00", "").replace("\n", " ").strip()[:30]
+            u = str(x.get("url") or "").strip()[:500]
+            rep = str(x.get("reply") or "").replace("\x00", "").replace("\r", "").strip()[:1000]
             if not t:
                 continue
-            if u and not u.startswith(("http://", "https://")):
-                raise ValidationError("لینک باید با http شروع شود")
-            out.append({"title": t[:30], **({"url": u} if u else {"payload": t[:30]})})
-        if len(out) > 6:
-            raise ValidationError("حداکثر ۶ گزینه")
-        return out
+            if engine.norm(t) in seen:
+                raise ValidationError(f"عنوان «{t}» تکراری است")
+            seen.add(engine.norm(t))
+            if u:
+                try:
+                    URLValidator(schemes=["http", "https"])(u)
+                except ValidationError:
+                    raise ValidationError(f"لینک «{t}» باید با http یا https شروع شود")
+                btns.append({"title": t, "url": u})
+            else:
+                btns.append({"title": t, "payload": t})
+                if rep:
+                    flow[t] = {"text": rep, "buttons": []}
+        return btns, flow
 
     def clean(self):
         d = super().clean()
@@ -1083,9 +1103,7 @@ def _tpl_page(request, kind, pk=None):
     base = f"/{CHAN_KIND[kind]}/"
     init = {}
     if r:
-        init = {"name": r.name, "trigger": r.trigger if r.trigger in dict(TPL_TRIGGERS) else "dm", "keywords_t": "\n".join(r.keywords),
-                "messages_t": "\n===\n".join(r.messages), "buttons_t": "\n".join(f"{b['title']} | {b.get('url', '')}".rstrip(" |") for b in r.buttons),
-                "instant": r.instant, "active": r.active}
+        init = {"name": r.name, "trigger": r.trigger if r.trigger in dict(TPL_TRIGGERS) else "dm", "keywords_t": "\n".join(r.keywords), "instant": r.instant, "active": r.active}
     f = ChannelTemplateForm(request.POST or None, kind=kind, initial=init)
     if request.method == "POST":
         if request.POST.get("act") == "delete" and r:
@@ -1098,12 +1116,27 @@ def _tpl_page(request, kind, pk=None):
             d = f.cleaned_data
             r = r or Rule(account=acc)
             r.name, r.trigger, r.keywords = d["name"], d["trigger"], _lines(d["keywords_t"]) if d["trigger"] == "dm" else []
-            r.messages, r.buttons, r.instant, r.active = d["messages_t"], d["buttons_t"], d["instant"], d["active"]
-            r.match, r.repeat, r.exclude, r.media_id, r.flow, r.public_replies, r.require_follow, r.follow_gate = "contains", "once", [], "", {}, [], False, {}
+            r.messages, (r.buttons, r.flow), r.instant, r.active = d["messages_t"], d["buttons_j"], d["instant"], d["active"]
+            r.match, r.repeat, r.exclude, r.media_id, r.public_replies, r.require_follow, r.follow_gate = "contains", "once", [], "", [], False, {}
             r.save()
             messages.success(request, "قالب ذخیره شد")
             return redirect(f"{base}?tab=reply&saved={r.pk}")
-    return render(request, "channel_template.html", {"f": f, "r": r, "kind": kind, "label": CHAN_FA[kind], "base": base, "acc": acc})
+    # what the builder starts with: the posted values after a rejected save, else the saved template
+    if f.is_bound:
+        msgs = request.POST.get("messages_t", "").replace("\r", "").split("\n---\n") or [""]
+        try:
+            import json as _j
+            opts = _j.loads(request.POST.get("buttons_j") or "[]")
+        except ValueError:
+            opts = []
+    elif r:
+        msgs = (r.messages[0] if r.messages else "").split("\n---\n")
+        opts = [{"title": b["title"], "url": b.get("url", ""), "reply": (r.flow or {}).get(b["title"], {}).get("text", "")} for b in r.buttons]
+    else:
+        msgs, opts = [""], []
+    return render(request, "channel_template.html", {"f": f, "r": r, "kind": kind, "label": CHAN_FA[kind], "base": base, "acc": acc,
+                                                      "data": {"kind": kind, "msgs": msgs, "opts": opts if isinstance(opts, list) else [],
+                                                               "page": (acc.username if acc else "") or CHAN_FA[kind]}})
 
 
 @login_required

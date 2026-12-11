@@ -173,9 +173,9 @@ class ChannelTemplates(TestCase):
         with mock.patch("channels_.whatsapp.status", return_value={"status": "open"}):
             h = self.client.get("/whatsapp/?tab=reply").content.decode()
         self.assertIn("/whatsapp/templates/new/", h); self.assertNotIn("/rules/new/", h)
-        r = self.client.post("/whatsapp/templates/new/", {"name": "قیمت", "trigger": "dm", "keywords_t": "قیمت", "messages_t": "لیست قیمت", "buttons_t": "سفارش\nسایت | https://x.ir", "active": "on"})
+        r = self.client.post("/whatsapp/templates/new/", {"name": "قیمت", "trigger": "dm", "keywords_t": "قیمت", "messages_t": "لیست قیمت", "buttons_j": '[{"title":"x"}]', "active": "on"})
         rule = Rule.objects.get(name="قیمت")
-        self.assertEqual((rule.account, rule.keywords, len(rule.buttons)), (self.wa, ["قیمت"], 2))
+        self.assertEqual((rule.account, rule.keywords, rule.buttons), (self.wa, ["قیمت"], []))   # WhatsApp templates are text only
         self.assertRedirects(r, f"/whatsapp/?tab=reply&saved={rule.pk}", fetch_redirect_response=False)
         self.assertRedirects(self.client.get(f"/rules/{rule.pk}/"), f"/whatsapp/templates/{rule.pk}/", fetch_redirect_response=False)
         self.client.post(f"/whatsapp/templates/{rule.pk}/", {"name": "قیمت۲", "trigger": "welcome", "messages_t": "سلام", "active": "on"})
@@ -187,7 +187,10 @@ class ChannelTemplates(TestCase):
     def test_validation(self):
         from automation.models import Rule
         self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "dm", "keywords_t": "", "messages_t": "a"})
-        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "welcome", "messages_t": "a", "buttons_t": "b | ftp://x"})
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "welcome", "messages_t": "a", "buttons_j": '[{"title":"b","url":"ftp://x"}]'})
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "welcome", "messages_t": "a", "buttons_j": '[{"title":"b"},{"title":"B "}]'})
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "welcome", "messages_t": "a", "buttons_j": "[" + ",".join(['{"title":"%d"}' % i for i in range(7)]) + "]"})
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "welcome", "messages_t": "", "buttons_j": "not json"})
         self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "evil", "messages_t": "a"})
         self.assertFalse(Rule.objects.exists())
         self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "default", "messages_t": "a"})
@@ -218,3 +221,70 @@ class SettingsOrder(TestCase):
         h = self.client.get("/settings/?tab=general").content.decode()
         self.assertLess(h.index('value="camp_import"'), h.index('value="camp_export"'))
         self.assertIn('class="g pad sfull" id="bkOut"', h)
+
+
+class TelegramButtons(TestCase):
+    def setUp(self):
+        cache.clear()
+        User.objects.create_superuser("a", "", "p"); self.client.login(username="a", password="p")
+        self.tg = Account.objects.create(kind="tg", external_id="1", username="bot")
+
+    def test_buttons_with_link_and_reply_and_tap_flow(self):
+        import json
+        from automation.handlers import think
+        from automation.models import Contact, Inbound, Outbound, Rule
+        from django.utils import timezone
+        self.client.post("/telegram/templates/new/", {"name": "منو", "trigger": "welcome", "messages_t": "سلام {{name}}\n---\nدرود", "active": "on",
+                         "buttons_j": json.dumps([{"title": "قیمت‌ها", "reply": "لیست قیمت: ..."}, {"title": "سایت", "url": "https://x.ir"}])})
+        r = Rule.objects.get(name="منو")
+        self.assertEqual(r.messages, ["سلام {{name}}\n---\nدرود"])
+        self.assertEqual(r.buttons, [{"title": "قیمت‌ها", "payload": "قیمت‌ها"}, {"title": "سایت", "url": "https://x.ir"}])
+        self.assertEqual(r.flow, {"قیمت‌ها": {"text": "لیست قیمت: ...", "buttons": []}})
+        h = self.client.get(f"/telegram/templates/{r.pk}/").content.decode()
+        import re as _re
+        data = json.loads(_re.search(r'<script id="tplData" type="application/json">(.*?)</script>', h, _re.S).group(1))
+        self.assertEqual(data["opts"][0]["reply"], "لیست قیمت: ..."); self.assertEqual(data["msgs"], ["سلام {{name}}", "درود"])
+        self.assertIn('id="addBtn"', h); self.assertIn("{{name}}", h)   # builder JS is verbatim
+        self.assertNotIn('id="addBtn"', self.client.get("/whatsapp/templates/new/").content.decode())
+        c = Contact.objects.create(account=self.tg, external_id="9", last_inbound=timezone.now())
+        Inbound.objects.create(contact=c, text="سلام", external_id="e1"); think({"contact": c.id})
+        Inbound.objects.create(contact=c, text="قیمت‌ها", external_id="e2"); think({"contact": c.id})
+        self.assertIn("لیست قیمت: ...", list(Outbound.objects.filter(contact=c).values_list("text", flat=True)))
+
+
+class TemplateOnceThenHuman(TestCase):
+    """Template mode: one template answer per person (a multi-message sequence), then every further message goes to a human."""
+    def test_sequence_once_then_handoff(self):
+        from automation.handlers import think
+        from automation.models import Contact, Inbound, Outbound, Rule
+        from core.models import Notice
+        from django.utils import timezone
+        wa = Account.objects.create(kind="wa", external_id="w", username="98912")
+        Rule.objects.create(account=wa, name="خوشامد", trigger="welcome", messages=["سلام\n---\nلیست قیمت\n---\nسفارش؟"])
+        c = Contact.objects.create(account=wa, external_id="98935@s.whatsapp.net", name="علی", last_inbound=timezone.now())
+        Inbound.objects.create(contact=c, text="سلام", external_id="a1"); think({"contact": c.id})
+        self.assertEqual(list(Outbound.objects.filter(contact=c).order_by("due_at").values_list("text", flat=True)), ["سلام", "لیست قیمت", "سفارش؟"])
+        Inbound.objects.create(contact=c, text="قیمت ارسال؟", external_id="a2"); think({"contact": c.id})
+        c.refresh_from_db()
+        self.assertTrue(c.human); self.assertEqual(Outbound.objects.filter(contact=c).count(), 3)
+        self.assertTrue(Notice.objects.filter(title__contains="علی").exists())
+
+    def test_no_matching_template_goes_to_human_but_ai_mode_answers(self):
+        from automation.handlers import think
+        from automation.models import Contact, Inbound, Outbound
+        from core.models import Setting
+        from django.utils import timezone
+        tg = Account.objects.create(kind="tg", external_id="t", username="bot")
+        c = Contact.objects.create(account=tg, external_id="5", last_inbound=timezone.now())
+        Inbound.objects.create(contact=c, text="هر چی", external_id="b1"); think({"contact": c.id})
+        c.refresh_from_db(); self.assertTrue(c.human); self.assertFalse(Outbound.objects.filter(contact=c).exists())
+        c.human = False; c.save(); Setting.put("mode_tg", "ai")
+        Inbound.objects.create(contact=c, text="سؤال", external_id="b2")
+        with mock.patch("automation.ai.reply", return_value="جواب"):
+            think({"contact": c.id})
+        c.refresh_from_db(); self.assertFalse(c.human); self.assertEqual(Outbound.objects.get(contact=c).text, "جواب")
+
+    def test_builder_explains_rules(self):
+        User.objects.create_superuser("a", "", "p"); self.client.login(username="a", password="p")
+        h = self.client.get("/whatsapp/templates/new/").content.decode()
+        self.assertIn("فقط یک‌بار", h); self.assertIn("نیروی انسانی", h); self.assertIn("پشت‌سرهم", h)

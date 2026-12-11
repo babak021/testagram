@@ -158,6 +158,18 @@ def _queue(c, items, b, kind, instant, run=None):
     Outbound.objects.bulk_create(rows)
 
 
+def _handoff(c, text):
+    """Stop the bot for this contact and tell the operator (bell + unread badge show it)."""
+    from core.models import Notice
+    if c.human:
+        return
+    c.human = True
+    c.save(update_fields=["human"])
+    c.outbound.filter(status__in=["pending", "held"], manual=False).update(status="cancelled")
+    label = {"wa": "واتس‌اپ", "tg": "تلگرام"}.get(c.account.kind, "")
+    Notice.objects.create(kind="info", title=f"{label}: {(c.name or c.username or c.external_id)[:40]} منتظر پاسخ شماست"[:120], body=(text or "")[:300])
+
+
 @handler("think")
 def think(p):
     c = Contact.objects.select_related("account").get(pk=p["contact"])
@@ -211,6 +223,11 @@ def think(p):
                    b, kind, False)
             continue
         rule = engine.pick(rules, kind, text, media_id)
+        if kind in ("dm", "welcome") and c.account.kind in ("tg", "wa") and Setting.get(f"mode_{c.account.kind}") != "ai":
+            # template mode: a template is sent ONCE per person; any later message (or one no template covers) goes to a human
+            if not rule or Run.objects.filter(contact=c, rule__account=c.account).exists():
+                _handoff(c, text)
+                continue
         if not rule and kind in ("dm", "welcome") and c.account.kind in ("tg", "wa") and Setting.get(f"mode_{c.account.kind}") == "ai":
             try:
                 ans = ai.reply(c.account.kind, text, c)

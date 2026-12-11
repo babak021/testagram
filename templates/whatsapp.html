@@ -7,7 +7,7 @@
 <form method="post" class="g pad replybox">{% csrf_token %}<input type="hidden" name="save" value="mode">
   <h2>پاسخ‌ها چطور ساخته شوند؟</h2>
   <div class="modes">
-    <label class="mode"><input type="radio" name="mode" value="template" {% if mode != 'ai' %}checked{% endif %}><b>قالب ثابت</b><span>فقط قالب‌هایی که خودتان نوشته‌اید جواب می‌دهند. تعداد قالب‌ها نامحدود است.</span></label>
+    <label class="mode"><input type="radio" name="mode" value="template" {% if mode != 'ai' %}checked{% endif %}><b>قالب ثابت</b><span>هر مخاطب فقط یک‌بار پاسخ قالب را می‌گیرد؛ پیام بعدی او (یا پیامی که قالبی نخورد) به نیروی انسانی ارجاع می‌شود.</span></label>
     <label class="mode"><input type="radio" name="mode" value="ai" {% if mode == 'ai' %}checked{% endif %}><b>هوش مصنوعی</b><span>قالب‌هایی که به پیام بخورند اول اجرا می‌شوند؛ بقیهٔ پیام‌ها را هوش مصنوعی سرور طبق دستورالعمل شما جواب می‌دهد.</span></label>
   </div>
   <div class="aibox">

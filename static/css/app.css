@@ -2398,3 +2398,36 @@ a.pico{text-decoration:none}
 .field .modes .mode input{position:absolute;opacity:0;width:1px;height:1px}
 .field .modes .mode::before{top:50%;transform:translateY(-50%);box-shadow:inset 0 0 0 1.5px var(--t2),inset 2px 2px 4px var(--cs-d)}.tplform textarea{width:100%}.tplform .check{display:flex;gap:8px;align-items:center;margin-top:10px}
 .sgrid>.sfull{grid-column:1/-1}
+/* ===== WhatsApp / Telegram template builder */
+.tpl .mc-name input{width:100%}
+.tpl-trig .mode{padding-block:12px}
+.kwchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.kwchips span{font-size:12px;padding:3px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink)}
+.tpl-var{margin-bottom:12px}.tpl-vh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.tpl-vh b{font-size:13px}.tpl-cnt{margin-inline-start:auto;font-size:11px;color:var(--t3)}
+.tpl-vh .x{border:0;background:none;color:var(--t3);cursor:pointer;font-size:13px}.tpl-var textarea{width:100%}
+.tpl-tools{display:flex;flex-wrap:wrap;gap:6px}
+.tpl-btn{display:grid;gap:6px;padding:10px;border:1px solid var(--edge);border-radius:14px;margin-bottom:8px}
+.tpl-btnrow{display:flex;gap:6px;align-items:center}.tpl-btnrow input{flex:1;min-width:0}.tpl-n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:800;flex:none}
+.tpl-btn textarea{width:100%}.tpl-note{margin:0 4px}.tpl-del{display:flex;justify-content:flex-end}
+.pv-tools{display:flex;gap:6px;justify-content:center;margin-top:12px}
+/* phone skins */
+.iph-screen.ch-wa .iph-head{background:#075E54;border-color:#075E54}.ch-wa .iph-head b,.ch-wa .iph-head small,.ch-wa .iph-back{color:#fff}.ch-wa .iph-av{background:#25D366}
+.iph-screen.ch-wa .iph-body{background:#ECE5DD}
+.iph-screen.ch-tg .iph-head{background:#fff}.ch-tg .iph-back{color:#2AABEE}.ch-tg .iph-av{background:linear-gradient(135deg,#37AEE2,#1E96C8)}
+.iph-screen.ch-tg .iph-body{background:linear-gradient(160deg,#cfe3b6,#a9cf8d)}
+.ch-in,.ch-out{max-width:82%;padding:7px 10px 6px;font-size:12.5px;line-height:1.75;border-radius:12px;white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 1px rgba(0,0,0,.12);color:#111;animation:ibin .25s var(--ease) both}
+.ch-in{align-self:flex-end;background:#fff;border-top-left-radius:4px}
+.ch-wa .ch-out{align-self:flex-start;background:#DCF8C6;border-top-right-radius:4px}
+.ch-tg .ch-out{align-self:flex-start;background:#EFFDDE;border-top-right-radius:4px}
+.ch-t{display:block;text-align:left;font-size:9.5px;color:#7a8a7a;margin-top:2px;direction:ltr}
+.ch-kb{align-self:flex-start;width:82%;display:grid;gap:4px;margin-top:-2px}
+.ch-kb button{font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:10px;padding:7px;background:rgba(0,0,0,.22);color:#fff;backdrop-filter:blur(4px)}
+.ch-kb button:hover{background:rgba(0,0,0,.32)}
+@media (prefers-reduced-motion:reduce){.ch-in,.ch-out{animation:none}}
+.tpl-info{margin-bottom:14px;border-inline-start:4px solid var(--accent)}.tpl-info b{font-weight:800}.tpl-info ul{margin:8px 0 0;padding-inline-start:18px;display:grid;gap:4px;font-size:13px;line-height:1.9;color:var(--t2)}
+.ch-sys{align-self:center;font-size:10.5px;color:#555;background:rgba(255,255,255,.75);border-radius:8px;padding:3px 9px}
+/* template builder polish: RTL messengers put the sender's bubbles on the left */
+.ch-in{align-self:flex-start;border-top-left-radius:12px;border-top-right-radius:4px}
+.ch-wa .ch-out,.ch-tg .ch-out{align-self:flex-end;border-top-right-radius:12px;border-top-left-radius:4px}
+.ch-kb{align-self:flex-end}
+.ch-kb button{background:rgba(0,0,0,.42);text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.tpl-var textarea{min-height:64px;resize:vertical}
