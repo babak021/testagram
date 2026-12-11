@@ -210,3 +210,11 @@ class ChannelTemplates(TestCase):
         Inbound.objects.create(contact=c, text="قیمت چنده", external_id="x1")
         think({"contact": c.id})
         o = Outbound.objects.get(contact=c); self.assertEqual((o.text, o.extra.get("buttons")[0]["title"]), ("لیست", "سفارش"))
+
+
+class SettingsOrder(TestCase):
+    def test_import_before_export_and_export_full_row(self):
+        User.objects.create_superuser("a", "", "p"); self.client.login(username="a", password="p")
+        h = self.client.get("/settings/?tab=general").content.decode()
+        self.assertLess(h.index('value="camp_import"'), h.index('value="camp_export"'))
+        self.assertIn('class="g pad sfull" id="bkOut"', h)

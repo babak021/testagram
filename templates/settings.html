@@ -28,19 +28,19 @@
 <script>(function(){var box=document.getElementById("upd");if(!box)return;var busy={fetching:1,checking:1,backup:1,building:1,restarting:1,verifying:1,rollback:1},was="";
 function poll(){fetch(box.dataset.url+"?nolog=1",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j){setTimeout(poll,5000);return}var b=!!busy[j.phase],m=document.getElementById("uMsg"),k=document.getElementById("uApply");
 if(b){m.textContent=j.msg||"در حال به‌روزرسانی…";m.className="upd-msg"}if(k)k.disabled=b;if(was&&!b){location.reload();return}was=b?j.phase:"";setTimeout(poll,b?2500:15000)}).catch(function(){setTimeout(poll,5000)})}poll()})()</script>
-  <form method="post" class="g pad" id="bkOut">{% csrf_token %}<input type="hidden" name="act" value="camp_export">
-    <h2>خروجی کمپین‌ها</h2><p class="help" style="margin-bottom:12px">یک فایل JSON از کمپین‌ها (متن‌ها، دکمه‌ها، مراحل، شرط فالو و ویس) می‌گیرید که در پنل دیگر وارد می‌شود. اطلاعات اتصال، مشتری‌ها و پیام‌ها در فایل نیست.</p>
-    {% if camps %}<label class="bk-all"><input type="checkbox" id="bkAll" checked><span>همهٔ کمپین‌ها ({{ camps|length|fa }})</span></label>
-    <div class="bk-list">{% for r in camps %}<label class="bk-row"><input type="checkbox" name="ids" value="{{ r.pk }}" checked><span class="bk-t"><b>{{ r.name }}</b><small>{{ r.get_trigger_display }} · {{ r.account.get_kind_display }}</small></span></label>{% endfor %}</div>
-    <div class="actions"><button class="btn pr">دریافت فایل پشتیبان</button></div>
-    {% else %}<div class="empty">هنوز کمپینی نساخته‌اید</div>{% endif %}
-  </form>
   <form method="post" enctype="multipart/form-data" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="camp_import">
     <h2>ورود کمپین‌ها</h2><p class="help" style="margin-bottom:12px">فایلی که از این پنل (یا پنل دیگر) گرفته‌اید را انتخاب کنید. هر کمپین دوباره بررسی می‌شود؛ اکانت‌ها با نوع و نام کاربری وصل می‌شوند و کمپین هم‌نام تکرار نمی‌شود.</p>
     <div class="field"><span class="lbl">فایل پشتیبان</span><label class="filepick" for="bkf"><span class="btn sm">انتخاب فایل</span><em id="bkn">فایلی انتخاب نشده</em><input id="bkf" type="file" name="file" accept=".json,application/json" required></label></div>
     <label class="bk-all"><input type="checkbox" name="activate" value="1"><span>کمپین‌هایی که در فایل روشن بودند، روشن بمانند</span></label>
     <p class="help" style="margin:8px 0 14px">اگر انتخاب نکنید، همه خاموش اضافه می‌شوند تا بعد از بررسی روشنشان کنید.</p>
     <button class="btn pr">وارد کردن</button>
+  </form>
+  <form method="post" class="g pad sfull" id="bkOut">{% csrf_token %}<input type="hidden" name="act" value="camp_export">
+    <h2>خروجی کمپین‌ها</h2><p class="help" style="margin-bottom:12px">یک فایل JSON از کمپین‌ها (متن‌ها، دکمه‌ها، مراحل، شرط فالو و ویس) می‌گیرید که در پنل دیگر وارد می‌شود. اطلاعات اتصال، مشتری‌ها و پیام‌ها در فایل نیست.</p>
+    {% if camps %}<label class="bk-all"><input type="checkbox" id="bkAll" checked><span>همهٔ کمپین‌ها ({{ camps|length|fa }})</span></label>
+    <div class="bk-list">{% for r in camps %}<label class="bk-row"><input type="checkbox" name="ids" value="{{ r.pk }}" checked><span class="bk-t"><b>{{ r.name }}</b><small>{{ r.get_trigger_display }} · {{ r.account.get_kind_display }}</small></span></label>{% endfor %}</div>
+    <div class="actions"><button class="btn pr">دریافت فایل پشتیبان</button></div>
+    {% else %}<div class="empty">هنوز کمپینی نساخته‌اید</div>{% endif %}
   </form>
 <script>(function(){var f=document.getElementById("bkf");if(f)f.addEventListener("change",function(){document.getElementById("bkn").textContent=f.files[0]?f.files[0].name:"فایلی انتخاب نشده"});var a=document.getElementById("bkAll");if(!a)return;var rows=document.querySelectorAll("#bkOut [name=ids]");a.addEventListener("change",function(){rows.forEach(function(r){r.checked=a.checked})});rows.forEach(function(r){r.addEventListener("change",function(){a.checked=[].every.call(rows,function(x){return x.checked})})})})()</script>
 </div>

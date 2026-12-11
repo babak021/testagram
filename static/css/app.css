@@ -2394,3 +2394,4 @@ a.pico{text-decoration:none}
 .sgrid>*{min-width:0;margin:0!important;max-width:none!important}
 @media (max-width:900px){.sgrid{grid-template-columns:1fr}}
 .tpl-trig{grid-template-columns:1fr}.tplform textarea{width:100%}.tplform .check{display:flex;gap:8px;align-items:center;margin-top:10px}
+.sgrid>.sfull{grid-column:1/-1}
