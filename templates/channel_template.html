@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}{% if r %}ویرایش قالب{% else %}قالب جدید{% endif %} {{ label }}{% endblock %}
+{% block content %}
+<div class="top"><a class="btn sm back" href="{{ base }}?tab=reply">→ {{ label }}</a><div><h1>{% if r %}ویرایش قالب{% else %}قالب جدید{% endif %} {{ label }}</h1></div></div>
+{% if not acc and not r %}<p class="warnbox">{{ label }} هنوز وصل نیست؛ برای ذخیرهٔ قالب اول آن را در <a href="/settings/?tab=connect">تنظیمات ← اتصال‌ها</a> وصل کنید.</p>{% endif %}
+<form method="post" class="sgrid tplform" autocomplete="off" novalidate>{% csrf_token %}
+  {% if f.non_field_errors %}<div class="flash error" style="grid-column:1/-1">{{ f.non_field_errors|join:" " }}</div>{% endif %}
+  <section class="g pad">
+    <div class="field"><label for="{{ f.name.id_for_label }}">{{ f.name.label }}</label>{{ f.name }}{% for e in f.name.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+    <div class="field"><span class="lbl">{{ f.trigger.label }}</span><div class="modes tpl-trig">{% for c in f.trigger %}<label class="mode">{{ c.tag }}<b>{{ c.choice_label }}</b></label>{% endfor %}</div></div>
+    <div class="field" id="kwBox"><label for="{{ f.keywords_t.id_for_label }}">{{ f.keywords_t.label }}</label>{{ f.keywords_t }}{% for e in f.keywords_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">اگر پیام یکی از این کلمه‌ها را داشته باشد این قالب ارسال می‌شود.</span></div>
+    <label class="check">{{ f.active }} <span>{{ f.active.label }}</span></label>
+    <label class="check">{{ f.instant }} <span>{{ f.instant.label }}</span></label>
+  </section>
+  <section class="g pad">
+    <div class="field"><label for="{{ f.messages_t.id_for_label }}">{{ f.messages_t.label }}</label>{{ f.messages_t }}{% for e in f.messages_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">برای چند نسخهٔ متفاوت، بین آن‌ها یک خط <bdi class="ltr">===</bdi> بگذارید؛ هر بار یکی به‌تصادف ارسال می‌شود. <bdi class="ltr">{% templatetag openvariable %}name{% templatetag closevariable %}</bdi> نام مخاطب است.</span></div>
+    <div class="field"><label for="{{ f.buttons_t.id_for_label }}">{{ f.buttons_t.label }}</label>{{ f.buttons_t }}{% for e in f.buttons_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">{{ f.buttons_t.help_text }}</span></div>
+    <div class="actions"><button class="btn pr">ذخیره</button></div>
+  </section>
+</form>
+{% if r %}<form method="post" class="g pad" style="margin-top:16px" onsubmit="return confirm('قالب «{{ r.name|escapejs }}» حذف شود؟')">{% csrf_token %}<input type="hidden" name="act" value="delete"><button class="btn danger">حذف قالب</button></form>{% endif %}
+<script>(function(){var k=document.getElementById("kwBox");function u(){var v=(document.querySelector("[name=trigger]:checked")||{}).value;k.hidden=v!=="dm"}document.querySelectorAll("[name=trigger]").forEach(function(x){x.addEventListener("change",u)});u()})()</script>
+{% endblock %}

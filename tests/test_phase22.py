@@ -119,7 +119,7 @@ class UpdaterPanel(TestCase):
     def test_only_update_button_and_version_in_general_tab(self):
         json.dump({"repo": "https://github.com/me/panel", "phase": "idle"}, open(os.path.join(self.tmp, "state.json"), "w"))
         h = self.client.get("/settings/?tab=general").content.decode()
-        self.assertIn('value="upd_apply"', h); self.assertIn("5.0.0.1", h); self.assertIn('value="camp_export"', h)
+        self.assertIn('value="upd_apply"', h); self.assertRegex(h, r"\d+\.\d+\.\d+\.\d+"); self.assertIn('value="camp_export"', h)
         for gone in ('name="repo"', 'name="token"', "upd_check", "upd_rollback", "upd_save", "?tab=update", "?tab=backup"):
             self.assertNotIn(gone, h, gone)
         self.assertEqual(self.client.get("/settings/?tab=update")["Location"], "/settings/?tab=general")

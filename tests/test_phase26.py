@@ -156,3 +156,57 @@ class Phase27(TestCase):
         for tab in ("general", "admins", "connect"):
             with mock.patch("channels_.zernio.reconcile"), mock.patch("channels_.whatsapp.status", return_value={"status": "qr"}), mock.patch("channels_.whatsapp.qr", return_value=None):
                 self.assertIn('class="sgrid', self.client.get(f"/settings/?tab={tab}").content.decode(), tab)
+
+
+class ChannelTemplates(TestCase):
+    """WhatsApp/Telegram templates have their own builder; the Instagram campaign builder never sees them."""
+    def setUp(self):
+        cache.clear()
+        User.objects.create_superuser("a", "", "p")
+        self.client.login(username="a", password="p")
+        self.wa = Account.objects.create(kind="wa", external_id="98912@s.whatsapp.net", username="98912")
+        self.tg = Account.objects.create(kind="tg", external_id="1", username="bot")
+        self.ig = Account.objects.create(kind="ig", external_id="I", username="shop")
+
+    def test_create_edit_delete_whatsapp_template_without_instagram_builder(self):
+        from automation.models import Rule
+        with mock.patch("channels_.whatsapp.status", return_value={"status": "open"}):
+            h = self.client.get("/whatsapp/?tab=reply").content.decode()
+        self.assertIn("/whatsapp/templates/new/", h); self.assertNotIn("/rules/new/", h)
+        r = self.client.post("/whatsapp/templates/new/", {"name": "قیمت", "trigger": "dm", "keywords_t": "قیمت", "messages_t": "لیست قیمت", "buttons_t": "سفارش\nسایت | https://x.ir", "active": "on"})
+        rule = Rule.objects.get(name="قیمت")
+        self.assertEqual((rule.account, rule.keywords, len(rule.buttons)), (self.wa, ["قیمت"], 2))
+        self.assertRedirects(r, f"/whatsapp/?tab=reply&saved={rule.pk}", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(f"/rules/{rule.pk}/"), f"/whatsapp/templates/{rule.pk}/", fetch_redirect_response=False)
+        self.client.post(f"/whatsapp/templates/{rule.pk}/", {"name": "قیمت۲", "trigger": "welcome", "messages_t": "سلام", "active": "on"})
+        rule.refresh_from_db(); self.assertEqual((rule.name, rule.trigger, rule.keywords), ("قیمت۲", "welcome", []))
+        self.assertEqual(self.client.get(f"/telegram/templates/{rule.pk}/").status_code, 404)    # a WA template is not reachable as TG
+        self.client.post(f"/whatsapp/templates/{rule.pk}/", {"act": "delete"})
+        self.assertFalse(Rule.objects.filter(pk=rule.pk).exists())
+
+    def test_validation(self):
+        from automation.models import Rule
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "dm", "keywords_t": "", "messages_t": "a"})
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "welcome", "messages_t": "a", "buttons_t": "b | ftp://x"})
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "evil", "messages_t": "a"})
+        self.assertFalse(Rule.objects.exists())
+        self.client.post("/telegram/templates/new/", {"name": "x", "trigger": "default", "messages_t": "a"})
+        self.assertEqual(Rule.objects.get().account, self.tg)
+
+    def test_instagram_builder_and_lists_exclude_channel_templates(self):
+        from automation.models import Rule
+        Rule.objects.create(account=self.tg, name="tgonly", trigger="dm", keywords=["x"], messages=["m"])
+        h = self.client.get("/rules/new/?type=direct").content.decode()
+        self.assertNotIn(f'value="{self.tg.pk}"', h); self.assertNotIn(f'value="{self.wa.pk}"', h); self.assertIn(f'value="{self.ig.pk}"', h)
+        self.assertNotIn("tgonly", self.client.get("/rules/?type=direct").content.decode())
+        r = self.client.post("/rules/new/", {"name": "n", "account": self.tg.pk, "ctype": "direct", "trigger": "dm", "messages_t": "m", "active": "on"})
+        self.assertFalse(Rule.objects.filter(name="n").exists())
+
+    def test_channel_template_is_sent_by_the_bot(self):
+        from automation.handlers import think
+        from automation.models import Contact, Inbound, Outbound, Rule
+        Rule.objects.create(account=self.tg, name="t", trigger="dm", keywords=["قیمت"], messages=["لیست"], buttons=[{"title": "سفارش", "payload": "سفارش"}])
+        c = Contact.objects.create(account=self.tg, external_id="9", last_inbound=__import__("django.utils.timezone", fromlist=["x"]).now())
+        Inbound.objects.create(contact=c, text="قیمت چنده", external_id="x1")
+        think({"contact": c.id})
+        o = Outbound.objects.get(contact=c); self.assertEqual((o.text, o.extra.get("buttons")[0]["title"]), ("لیست", "سفارش"))

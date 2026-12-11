@@ -42,7 +42,7 @@ class Form(TestCase):
     def setUp(self):
         User.objects.create_superuser("a", "", "p")
         self.client.login(username="a", password="p")
-        self.tg = Account.objects.create(kind="tg", external_id="T", username="bot")
+        self.tg = Account.objects.create(kind="ig", external_id="T", username="bot")   # the campaign builder is Instagram-only
 
     def post(self, **kw):
         d = dict(ctype="direct", name="n", account=self.tg.id, trigger="dm", messages_t="سلام", active="on")

@@ -17,8 +17,8 @@
   <div class="actions"><button class="btn pr">ذخیره</button></div>
 </form>
 <div class="g pad" style="margin-top:32px">
-  <div class="rowhead"><h2>قالب‌های ثابت</h2><a class="btn sm pr" href="{% url 'rule_new' %}">قالب جدید</a></div>
-  {% for r in rules %}<div class="row2"><a href="{% url 'rule_edit' r.pk %}">{{ r.name }}</a><span class="t2">{{ r.keywords|join:"، "|default:"هر پیامی"|truncatechars:50 }}</span>{% if r.active %}<span class="tag ok">فعال</span>{% else %}<span class="tag">خاموش</span>{% endif %}</div>
+  <div class="rowhead"><h2>قالب‌های ثابت</h2><a class="btn sm pr" href="{% url 'wa_tpl_new' %}">قالب جدید</a></div>
+  {% for r in rules %}<div class="row2"><a href="{% url 'wa_tpl' r.pk %}">{{ r.name }}</a>{% if r.pk == saved %}<span class="tag ok">ذخیره شد</span>{% endif %}<span class="t2">{% if r.trigger == "welcome" %}اولین پیام{% elif r.trigger == "default" %}هر پیام دیگر{% else %}{{ r.keywords|join:"، "|truncatechars:50 }}{% endif %}</span>{% if r.active %}<span class="tag ok">فعال</span>{% else %}<span class="tag">خاموش</span>{% endif %}<a class="btn sm" href="{% url 'wa_tpl' r.pk %}">ادیت</a></div>
   {% empty %}<div class="empty">هنوز قالبی نساخته‌اید</div>{% endfor %}
 </div>
 {% endblock %}

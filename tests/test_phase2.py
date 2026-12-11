@@ -115,7 +115,7 @@ class Form(TestCase):
         self.tg = Account.objects.create(kind="tg", external_id="T", username="bot")
 
     def post(self, **kw):
-        d = dict(ctype="direct", name="n", account=self.tg.id, trigger="dm", match="contains", messages_t="سلام", repeat="once", active="on")
+        d = dict(ctype="direct", name="n", account=self.ig.id, trigger="dm", match="contains", messages_t="سلام", repeat="once", active="on")
         d.update(kw)
         return self.client.post("/rules/new/", d)
 

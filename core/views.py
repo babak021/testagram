@@ -73,7 +73,7 @@ def dashboard(request):
         "new_contacts": Contact.objects.filter(inbound__created__gte=day).distinct().count(),
         "accounts": accs, "now": now,
         "recent": Outbound.objects.select_related("contact__account").order_by("-created")[:6],
-        "rules_n": Rule.objects.filter(active=True).count(),
+        "rules_n": Rule.objects.filter(active=True, account__kind="ig").count(),
         "sched_n": ScheduledPost.objects.filter(status="scheduled").count(),
         "ig_on": on["ig"], "tg_on": on["tg"], "wa_on": on["wa"],
         "week_posts": len(week), "week_reach": sum(week),
@@ -127,6 +127,7 @@ class RuleForm(forms.ModelForm):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.fields["account"].empty_label = "انتخاب اکانت"
+        self.fields["account"].queryset = Account.objects.filter(kind="ig")   # WhatsApp/Telegram have their own template builder
         self.fields["voice"].widget = forms.FileInput(attrs={"accept": "audio/*,.m4a,.aac,.mp3,.wav,.ogg,.opus,.mp4"})
         self.fields["media_id"].label = "پست انتخاب‌شده"
         for k, ph in (("name", "مثلاً: قیمت زیر پست"), ("keywords_t", "قیمت\nلیست"), ("messages_t", "سلام {{name}} 👋\nلیست قیمت برایت ارسال شد"),
@@ -279,8 +280,9 @@ def rules(request):
     Rule.wake()
     t = request.GET.get("type")
     t = t if t in CTYPES else "post"
-    counts = {k: Rule.objects.filter(trigger__in=v[1]).count() for k, v in CTYPES.items()}
-    rs = Rule.objects.select_related("account").filter(trigger__in=CTYPES[t][1])
+    ig = Rule.objects.filter(account__kind="ig")
+    counts = {k: ig.filter(trigger__in=v[1]).count() for k, v in CTYPES.items()}
+    rs = ig.select_related("account").filter(trigger__in=CTYPES[t][1])
     return render(request, "rules.html", {"rules": rs, "saved": to_int(request.GET.get("saved"), 0), "has_accounts": Account.objects.exists(), "b": Behavior.load(),
                                           "tab": t, "tabs": [(k, v[0], counts[k]) for k, v in CTYPES.items()], "section": "campaigns"})
 
@@ -358,6 +360,8 @@ def _preview_ctx(r):
 @never_cache
 def rule_edit(request, pk=None):
     r = get_object_or_404(Rule, pk=pk) if pk else None
+    if r and r.account.kind in CHAN_KIND:
+        return redirect(f"/{CHAN_KIND[r.account.kind]}/templates/{r.pk}/")
     t = request.GET.get("type")
     init = {"ctype": t, "trigger": CTYPES[t][1][0]} if not r and t in CTYPES else {}
     if not r and request.GET.get("media_id"):
@@ -1018,6 +1022,102 @@ def post_delete(request, pk):
     return redirect(request.POST.get("next") or "posts")
 
 
+# ---------- WhatsApp / Telegram template builder (separate from Instagram campaigns) ----------
+CHAN_KIND = {"wa": "whatsapp", "tg": "telegram"}
+CHAN_FA = {"wa": "واتس‌اپ", "tg": "تلگرام"}
+TPL_TRIGGERS = [("dm", "پیام شامل کلمهٔ کلیدی"), ("welcome", "اولین پیام هر مخاطب"), ("default", "هر پیامی که قالب دیگری نخورد")]
+
+
+class ChannelTemplateForm(forms.Form):
+    name = forms.CharField(label="نام قالب", max_length=80, error_messages={"required": "نام قالب را بنویسید"})
+    trigger = forms.ChoiceField(label="چه زمانی ارسال شود؟", choices=TPL_TRIGGERS, widget=forms.RadioSelect, initial="dm")
+    keywords_t = forms.CharField(label="کلمات کلیدی (هر خط یکی)", required=False, widget=forms.Textarea(attrs={"rows": 3, "placeholder": "قیمت\nلیست"}))
+    messages_t = forms.CharField(label="متن پاسخ", widget=forms.Textarea(attrs={"rows": 6, "placeholder": "سلام {{name}} 👋\nلیست قیمت…"}),
+                                 error_messages={"required": "متن پاسخ را بنویسید"})
+    buttons_t = forms.CharField(label="گزینه‌ها (هر خط: عنوان | لینک اختیاری)", required=False, widget=forms.Textarea(attrs={"rows": 3, "placeholder": "قیمت‌ها\nسایت ما | https://example.com"}))
+    instant = forms.BooleanField(label="فوری (بدون تأخیر انسانی)", required=False)
+    active = forms.BooleanField(label="فعال", required=False, initial=True)
+
+    def __init__(self, *a, kind="wa", **kw):
+        super().__init__(*a, **kw)
+        self.kind = kind
+        if kind == "wa":
+            self.fields["buttons_t"].help_text = "واتس‌اپ دکمه نشان نمی‌دهد؛ گزینه‌ها به‌صورت فهرست شماره‌دار زیر متن ارسال می‌شوند."
+        else:
+            self.fields["buttons_t"].help_text = "در تلگرام به‌صورت دکمهٔ زیر پیام نمایش داده می‌شوند."
+
+    def clean_messages_t(self):
+        xs = [m.strip() for m in self.cleaned_data["messages_t"].replace("\r", "").replace("\x00", "").split("\n===\n") if m.strip()]
+        if not xs:
+            raise ValidationError("حداقل یک متن لازم است")
+        if len(xs) > 5:
+            raise ValidationError("حداکثر ۵ نسخه")
+        cap = 4000 if self.kind == "tg" else 3000
+        if any(len(x) > cap for x in xs):
+            raise ValidationError(f"هر متن حداکثر {cap} حرف است")
+        return xs
+
+    def clean_buttons_t(self):
+        out = []
+        for line in _lines(self.cleaned_data["buttons_t"]):
+            t, _, u = (x.strip() for x in line.partition("|"))
+            if not t:
+                continue
+            if u and not u.startswith(("http://", "https://")):
+                raise ValidationError("لینک باید با http شروع شود")
+            out.append({"title": t[:30], **({"url": u} if u else {"payload": t[:30]})})
+        if len(out) > 6:
+            raise ValidationError("حداکثر ۶ گزینه")
+        return out
+
+    def clean(self):
+        d = super().clean()
+        if d.get("trigger") == "dm" and not _lines(d.get("keywords_t")):
+            self.add_error("keywords_t", "برای این حالت حداقل یک کلمهٔ کلیدی لازم است")
+        return d
+
+
+def _tpl_page(request, kind, pk=None):
+    acc = Account.objects.filter(kind=kind).order_by("id").first()
+    r = get_object_or_404(Rule, pk=pk, account__kind=kind) if pk else None
+    base = f"/{CHAN_KIND[kind]}/"
+    init = {}
+    if r:
+        init = {"name": r.name, "trigger": r.trigger if r.trigger in dict(TPL_TRIGGERS) else "dm", "keywords_t": "\n".join(r.keywords),
+                "messages_t": "\n===\n".join(r.messages), "buttons_t": "\n".join(f"{b['title']} | {b.get('url', '')}".rstrip(" |") for b in r.buttons),
+                "instant": r.instant, "active": r.active}
+    f = ChannelTemplateForm(request.POST or None, kind=kind, initial=init)
+    if request.method == "POST":
+        if request.POST.get("act") == "delete" and r:
+            r.delete()
+            messages.success(request, "قالب حذف شد")
+            return redirect(f"{base}?tab=reply")
+        if not acc and not r:
+            messages.error(request, f"اول {CHAN_FA[kind]} را در تنظیمات ← اتصال‌ها وصل کنید")
+        elif f.is_valid():
+            d = f.cleaned_data
+            r = r or Rule(account=acc)
+            r.name, r.trigger, r.keywords = d["name"], d["trigger"], _lines(d["keywords_t"]) if d["trigger"] == "dm" else []
+            r.messages, r.buttons, r.instant, r.active = d["messages_t"], d["buttons_t"], d["instant"], d["active"]
+            r.match, r.repeat, r.exclude, r.media_id, r.flow, r.public_replies, r.require_follow, r.follow_gate = "contains", "once", [], "", {}, [], False, {}
+            r.save()
+            messages.success(request, "قالب ذخیره شد")
+            return redirect(f"{base}?tab=reply&saved={r.pk}")
+    return render(request, "channel_template.html", {"f": f, "r": r, "kind": kind, "label": CHAN_FA[kind], "base": base, "acc": acc})
+
+
+@login_required
+@never_cache
+def wa_template(request, pk=None):
+    return _tpl_page(request, "wa", pk)
+
+
+@login_required
+@never_cache
+def tg_template(request, pk=None):
+    return _tpl_page(request, "tg", pk)
+
+
 # ---------- sections: telegram / whatsapp / analytics / settings -----------
 from django.contrib.auth.models import User
 from automation import ai
@@ -1042,6 +1142,7 @@ def _channel(request, kind, tpl):
         messages.success(request, "نحوهٔ پاسخ‌گویی ذخیره شد")
         return redirect(f"{request.path}?tab=reply")
     ctx = {"tab": tab, "rules": Rule.objects.filter(account__kind=kind).select_related("account"), "accs": Account.objects.filter(kind=kind),
+           "saved": to_int(request.GET.get("saved"), 0), "tpl_base": f"/{CHAN_KIND[kind]}/templates/",
            **_mode_ctx(kind)}
     return ctx
 
