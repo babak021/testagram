@@ -38,11 +38,11 @@ class InboxTabs(TestCase):
         self.assertEqual(self.names("/inbox/ig/dm/"), {"a"})
         self.assertEqual(self.names("/inbox/ig/story/"), {"b"})
         self.assertEqual(self.names("/inbox/ig/comment/"), {"c"})
-        self.assertEqual(self.names("/inbox/wa/dm/"), {"w"})
-        self.assertEqual(self.names("/inbox/tg/dm/"), {"t"})
+        self.assertEqual(self.names("/whatsapp/chat/"), {"w"})
+        self.assertEqual(self.names("/telegram/chat/"), {"t"})
 
     def test_bad_tabs_and_foreign_contacts_are_404(self):
-        for u in ("/inbox/wa/story/", "/inbox/xx/dm/", "/inbox/ig/nope/", f"/inbox/wa/dm/{self.a.pk}/", f"/inbox/ig/dm/{self.w.pk}/", "/inbox/tg/comment/"):
+        for u in ("/inbox/wa/dm/", "/inbox/tg/dm/", "/inbox/wa/story/", "/inbox/xx/dm/", "/inbox/ig/nope/", f"/inbox/wa/dm/{self.a.pk}/", f"/inbox/ig/dm/{self.w.pk}/", "/inbox/tg/comment/"):
             self.assertEqual(self.client.get(u).status_code, 404, u)
 
     def test_unread_clears_on_open_and_returns_with_new_message(self):
@@ -105,7 +105,7 @@ class InboxTabs(TestCase):
         self.assertNotContains(self.client.get(f"/inbox/ig/dm/{self.a.pk}/"), "پنجرهٔ ۲۴ ساعته")
 
     def test_toggle_human_and_login_required(self):
-        self.client.post(f"/inbox/tg/dm/{self.t.pk}/", {"act": "toggle_human"})
+        self.client.post(f"/telegram/chat/{self.t.pk}/", {"act": "toggle_human"})
         self.t.refresh_from_db(); self.assertTrue(self.t.human)
         self.client.logout()
         self.assertEqual(self.client.get("/inbox/").status_code, 302)

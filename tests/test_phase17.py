@@ -66,7 +66,7 @@ class Crm(TestCase):
         Run.objects.create(rule=rule, contact=self.a, event_id="1")
         h = self.client.get(f"/customers/{self.a.pk}/").content.decode()
         self.assertIn("کمپین قیمت", h); self.assertIn("سلام سارا", h); self.assertIn(f"/inbox/ig/dm/{self.a.pk}/", h)
-        self.assertIn(f"/inbox/wa/dm/{self.w.pk}/", self.client.get(f"/customers/{self.w.pk}/").content.decode())
+        self.assertIn(f"/whatsapp/chat/{self.w.pk}/", self.client.get(f"/customers/{self.w.pk}/").content.decode())
 
     def test_stats_numbers_are_exact(self):
         old = self.mk(self.ig, "old", "قدیمی", days_ago=60)

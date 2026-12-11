@@ -21,11 +21,11 @@ SYSTEM = """تو تحلیلگر ارشد شبکهٔ اینستاگرام هست�
 
 
 def _cfg():
-    g = lambda k: Setting.get(f"ins_ai_{k}") or ""
-    url, model, key = g("url"), g("model"), g("key")
-    if not (url and model):
+    from core import llm
+    c = llm.cfg("ins_ai_")
+    if not c:
         raise ValueError("مدل تحلیل تنظیم نشده است")
-    return url.rstrip("/"), model, key
+    return c
 
 
 def ask(system, user, timeout=150):

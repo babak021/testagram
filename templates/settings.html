@@ -5,7 +5,8 @@
 <div class="top"><div><h1>تنظیمات</h1></div></div>
 <nav class="seg tabs camp-sec" style="--sc:#475569" aria-label="بخش تنظیمات"><a href="?tab=general" class="{% if tab == 'general' %}on{% endif %}" {% if tab == 'general' %}aria-current="page"{% endif %}><span>عمومی</span></a>{% if request.user.is_superuser %}<a href="?tab=admins" class="{% if tab == 'admins' %}on{% endif %}" {% if tab == 'admins' %}aria-current="page"{% endif %}><span>ادمین‌ها</span></a>{% endif %}<a href="?tab=connect" class="{% if tab == 'connect' %}on{% endif %}" {% if tab == 'connect' %}aria-current="page"{% endif %}><span>اتصال‌ها</span></a></nav>
 {% if tab == 'general' %}
-<form method="post" class="g pad" style="max-width:560px">{% csrf_token %}<input type="hidden" name="act" value="calendar">
+<div class="sgrid">
+<form method="post" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="calendar">
   <h2>تقویم</h2><p class="help" style="margin-bottom:16px">تاریخ‌ها در کل پنل با این تقویم نمایش داده می‌شوند.</p>
   <div class="modes">
     <label class="mode"><input type="radio" name="calendar" value="jalali" {% if cal == 'jalali' %}checked{% endif %}><b>شمسی</b><span>مثل ۱۴۰۵/۰۹/۱۹</span></label>
@@ -13,10 +14,10 @@
   </div>
   <div class="actions"><button class="btn pr">ذخیره</button></div>
 </form>
-<form method="post" class="g pad" style="max-width:560px;margin-top:14px">{% csrf_token %}<input type="hidden" name="act" value="news_sources">
+<form method="post" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="news_sources">
   <h2>منابع اخبار الگوریتم</h2><p class="help" style="margin-bottom:12px">هر روز مدل سرور این صفحه‌ها را می‌خواند و تغییرهای الگوریتم اینستاگرام را به بخش راهکارهای آنالیز اضافه می‌کند. هر خط یک آدرس https.</p>
   <div class="field"><textarea name="sources" rows="4" dir="ltr" aria-label="منابع اخبار الگوریتم" style="width:100%">{{ news_src }}</textarea></div><button class="btn pr">ذخیره منابع</button></form>
-<div class="g pad" id="upd" data-url="{% url 'update_state' %}" style="max-width:560px;margin-top:14px">
+<div class="g pad" id="upd" data-url="{% url 'update_state' %}">
   <h2>نسخه و به‌روزرسانی</h2>
   <dl class="kv"><div><dt>نسخهٔ فعلی</dt><dd><bdi class="ltr" id="uInst">{{ version|default:"—" }}</bdi></dd></div>
   {% if upd.available and upd.remote_version %}<div><dt>نسخهٔ جدید</dt><dd><bdi class="ltr">{{ upd.remote_version }}</bdi></dd></div>{% endif %}</dl>
@@ -27,7 +28,6 @@
 <script>(function(){var box=document.getElementById("upd");if(!box)return;var busy={fetching:1,checking:1,backup:1,building:1,restarting:1,verifying:1,rollback:1},was="";
 function poll(){fetch(box.dataset.url+"?nolog=1",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j){setTimeout(poll,5000);return}var b=!!busy[j.phase],m=document.getElementById("uMsg"),k=document.getElementById("uApply");
 if(b){m.textContent=j.msg||"در حال به‌روزرسانی…";m.className="upd-msg"}if(k)k.disabled=b;if(was&&!b){location.reload();return}was=b?j.phase:"";setTimeout(poll,b?2500:15000)}).catch(function(){setTimeout(poll,5000)})}poll()})()</script>
-<div style="margin-top:14px"><div class="grid two bk-grid">
   <form method="post" class="g pad" id="bkOut">{% csrf_token %}<input type="hidden" name="act" value="camp_export">
     <h2>خروجی کمپین‌ها</h2><p class="help" style="margin-bottom:12px">یک فایل JSON از کمپین‌ها (متن‌ها، دکمه‌ها، مراحل، شرط فالو و ویس) می‌گیرید که در پنل دیگر وارد می‌شود. اطلاعات اتصال، مشتری‌ها و پیام‌ها در فایل نیست.</p>
     {% if camps %}<label class="bk-all"><input type="checkbox" id="bkAll" checked><span>همهٔ کمپین‌ها ({{ camps|length|fa }})</span></label>
@@ -42,11 +42,10 @@ if(b){m.textContent=j.msg||"در حال به‌روزرسانی…";m.className=
     <p class="help" style="margin:8px 0 14px">اگر انتخاب نکنید، همه خاموش اضافه می‌شوند تا بعد از بررسی روشنشان کنید.</p>
     <button class="btn pr">وارد کردن</button>
   </form>
-</div>
 <script>(function(){var f=document.getElementById("bkf");if(f)f.addEventListener("change",function(){document.getElementById("bkn").textContent=f.files[0]?f.files[0].name:"فایلی انتخاب نشده"});var a=document.getElementById("bkAll");if(!a)return;var rows=document.querySelectorAll("#bkOut [name=ids]");a.addEventListener("change",function(){rows.forEach(function(r){r.checked=a.checked})});rows.forEach(function(r){r.addEventListener("change",function(){a.checked=[].every.call(rows,function(x){return x.checked})})})})()</script>
 </div>
 {% elif tab == 'admins' %}
-<div class="grid two" style="align-items:start">
+<div class="sgrid">
   <div class="g pad"><h2>ادمین‌ها</h2>
     {% for u in admins %}<div class="row2"><bdi class="ltr" style="flex:1">{{ u.username }}</bdi><span class="t2">{{ u.date_joined|dd }}</span>
       {% if u.pk != request.user.pk and admins|length > 1 %}<form method="post" class="inline" onsubmit="return confirm('این ادمین حذف شود؟')">{% csrf_token %}<input type="hidden" name="act" value="admin_del"><input type="hidden" name="pk" value="{{ u.pk }}"><button class="btn sm ghost danger">حذف</button></form>{% else %}<span class="tag">شما</span>{% endif %}</div>{% endfor %}
@@ -57,7 +56,7 @@ if(b){m.textContent=j.msg||"در حال به‌روزرسانی…";m.className=
     <button class="btn pr">افزودن</button></form>
 </div>
 {% else %}
-<div class="grid accs">
+<div class="sgrid accs">
   <div class="g pad acc"><h3>اینستاگرام <span class="cnt">{{ by.ig|length|fa }} از {{ LIMITS.ig|fa }}</span></h3>
     <p class="muted" style="font-size:13px">فقط اکانت حرفه‌ای (بیزنس یا کریتور)</p>
     {% for a in by.ig %}<div class="slot"><span class="dot {% if a.active %}ok{% else %}err{% endif %}"></span><bdi style="flex:1">{{ a.username|default:a.external_id }}{% if not a.active %} <span class="tag err">نیاز به اتصال مجدد</span>{% endif %}</bdi>{% if not a.active %}<a class="btn sm pr" href="{% url 'connect' 'instagram' %}?re={{ a.pk }}" target="_blank" rel="noopener" data-connect>اتصال مجدد</a>{% endif %}

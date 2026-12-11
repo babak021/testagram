@@ -1024,24 +1024,21 @@ from automation import ai
 
 
 def _mode_ctx(kind):
-    return {"mode": Setting.get(f"mode_{kind}", "template"), "ai_provider": Setting.get(f"ai_{kind}_provider", ""),
-            "ai_model": Setting.get(f"ai_{kind}_model", ""), "ai_prompt": Setting.get(f"ai_{kind}_prompt", ai.DEFAULT_PROMPT),
-            "ai_key_set": bool(Setting.get(f"ai_{kind}_key")), "providers": ai.PROVIDERS}
+    from core import llm
+    return {"mode": Setting.get(f"mode_{kind}", "template"), "ai_prompt": Setting.get(f"ai_{kind}_prompt", ai.DEFAULT_PROMPT), "ai_ready": llm.ready()}
 
 
 def _channel(request, kind, tpl):
     tab = request.GET.get("tab", "reply")
     if request.method == "POST" and request.POST.get("save") == "mode":
-        mode = request.POST.get("mode")
-        Setting.put(f"mode_{kind}", "ai" if mode == "ai" else "template")
-        if mode == "ai":
-            prov = request.POST.get("provider", "")
-            if prov in ai.PROVIDERS:
-                Setting.put(f"ai_{kind}_provider", prov)
-            Setting.put(f"ai_{kind}_model", request.POST.get("model", "").strip()[:80])
-            Setting.put(f"ai_{kind}_prompt", request.POST.get("prompt", "").strip()[:2000])
-            if request.POST.get("key", "").strip():
-                Setting.put(f"ai_{kind}_key", request.POST["key"].strip(), secret=True)
+        mode = "ai" if request.POST.get("mode") == "ai" else "template"
+        prompt = request.POST.get("prompt", "").replace("\x00", "").strip()[:4000]
+        if mode == "ai" and not prompt:
+            messages.error(request, "برای پاسخ هوش مصنوعی دستورالعمل را بنویسید")
+            return redirect(f"{request.path}?tab=reply")
+        Setting.put(f"mode_{kind}", mode)
+        if prompt:
+            Setting.put(f"ai_{kind}_prompt", prompt)
         messages.success(request, "نحوهٔ پاسخ‌گویی ذخیره شد")
         return redirect(f"{request.path}?tab=reply")
     ctx = {"tab": tab, "rules": Rule.objects.filter(account__kind=kind).select_related("account"), "accs": Account.objects.filter(kind=kind),
@@ -1053,6 +1050,9 @@ def _channel(request, kind, tpl):
 def telegram_page(request):
     if request.method == "POST" and request.POST.get("tg_token"):
         return accounts(request)
+    if request.method == "GET" and request.GET.get("tab", "chats") != "reply":
+        from inbox import views as ibx
+        return ibx.page(request, wa_page="tg")
     ctx = _channel(request, "tg", "telegram.html")
     if not isinstance(ctx, dict):
         return ctx
@@ -1067,7 +1067,8 @@ def whatsapp_page(request):
     ctx = _channel(request, "wa", "whatsapp.html")
     if not isinstance(ctx, dict):
         return ctx
-    ctx["p_total"] = {"wa": 0}
+    from inbox.views import unread_counts
+    ctx["p_total"] = {"wa": unread_counts().get(("wa", "dm"), 0)}
     ctx.update(wa=whatsapp.status(), by_wa={"wa": ctx["accs"]})
     return render(request, "whatsapp.html", ctx)
 

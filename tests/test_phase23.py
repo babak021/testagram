@@ -68,7 +68,7 @@ class Crawl(TestCase):
         evil = ["%00", "a%00b", "%FF%FE", "9" * 40, "-1", "1e9", "%E2%80%AE", "' OR 1=1--", "<script>alert(1)</script>", "x" * 5000, "۱۲۳", "%0d%0aSet-Cookie:x=1"]
         bad = []
         for e in evil:
-            for u in (f"/inbox/ig/dm/?q={e}", f"/inbox/ig/dm/?sel={e}", f"/inbox/wa/dm/?q={e}", f"/whatsapp/?q={e}", f"/customers/?q={e}&stage={e}&page={e}", f"/rules/?type={e}&saved={e}",
+            for u in (f"/inbox/ig/dm/?q={e}", f"/inbox/ig/dm/?sel={e}", f"/telegram/chat/?q={e}", f"/whatsapp/?q={e}", f"/customers/?q={e}&stage={e}&page={e}", f"/rules/?type={e}&saved={e}",
                       f"/posts/?tab={e}", f"/analytics/?days={e}&account={e}&tab={e}", f"/settings/?tab={e}", f"/rules/new/?media_id={e}&account={e}", f"/customers/{e[:9]}/" if e.isdigit() else "/customers/"):
                 r = self.client.get(u)
                 if r.status_code >= 500:

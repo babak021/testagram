@@ -92,3 +92,67 @@ class StudioAI(TestCase):
     def test_wa_page_has_no_settings_hint(self):
         from django.template.loader import get_template
         self.assertNotIn("تنظیمات ← اتصال", get_template("inbox.html").template.source)
+
+
+class Phase27(TestCase):
+    """WA/TG reply = templates or the server model with written instructions; inbox = Instagram only; live unread badges; 2-card settings."""
+    def setUp(self):
+        cache.clear()
+        User.objects.create_superuser("a", "", "p")
+        self.client.login(username="a", password="p")
+
+    def test_channel_reply_form_has_only_mode_and_instructions(self):
+        from core.models import Setting
+        for url, k in (("/whatsapp/?tab=reply", "wa"), ("/telegram/?tab=reply", "tg")):
+            with mock.patch("channels_.whatsapp.status", return_value={"status": "qr"}):
+                h = self.client.get(url).content.decode()
+            for gone in ('name="provider"', 'name="model"', 'name="key"', "کلید API", "نام مدل"):
+                self.assertNotIn(gone, h, (url, gone))
+            self.assertIn('name="prompt"', h)
+            self.client.post(url.split("?")[0], {"save": "mode", "mode": "ai", "prompt": ""})
+            self.assertNotEqual(Setting.get(f"mode_{k}"), "ai")             # AI needs instructions
+            self.client.post(url.split("?")[0], {"save": "mode", "mode": "ai", "prompt": "فروشگاه کفش؛ قیمت‌ها از ۵۰۰ هزار"})
+            self.assertEqual((Setting.get(f"mode_{k}"), Setting.get(f"ai_{k}_prompt")), ("ai", "فروشگاه کفش؛ قیمت‌ها از ۵۰۰ هزار"))
+
+    def test_ai_reply_uses_server_model_with_instructions_and_history(self):
+        from automation import ai
+        from automation.models import Contact, Inbound
+        from core.models import Setting
+        Setting.put("llm_url", "http://gw/v1"); Setting.put("llm_model", "Free"); Setting.put("ai_tg_prompt", "دستور من")
+        tg = Account.objects.create(kind="tg", external_id="1", username="b")
+        c = Contact.objects.create(account=tg, external_id="9")
+        Inbound.objects.create(contact=c, text="سلام", external_id="x1")
+        ans = mock.Mock(text='{"choices":[{"message":{"content":"درود"}}]}'); ans.raise_for_status = lambda: None
+        ans.json.return_value = {"choices": [{"message": {"content": "درود"}}]}
+        with mock.patch("core.llm.requests.post", return_value=ans) as m:
+            self.assertEqual(ai.reply("tg", "قیمت؟", c), "درود")
+        body = m.call_args.kwargs["json"]
+        self.assertEqual(body["model"], "Free"); self.assertTrue(body["messages"][0]["content"].startswith("دستور من"))
+        self.assertEqual(body["messages"][-1], {"role": "user", "content": "قیمت؟"})
+
+    def test_inbox_is_instagram_only_with_three_tabs(self):
+        h = self.client.get("/inbox/ig/dm/").content.decode()
+        for tab in ("دایرکت", "استوری", "کامنت"):
+            self.assertIn(tab, h)
+        self.assertNotIn("/inbox/wa/", h); self.assertNotIn("/inbox/tg/", h)
+        self.assertNotIn('aria-label="پیام‌رسان"', h)
+        for u in ("/inbox/wa/dm/", "/inbox/tg/dm/"):
+            self.assertEqual(self.client.get(u).status_code, 404)
+        self.assertEqual(self.client.get("/telegram/chat/").status_code, 200)
+
+    def test_unread_endpoint_counts_and_drops_after_reading(self):
+        from automation.models import Contact, Inbound
+        ig = Account.objects.create(kind="ig", external_id="I", username="shop")
+        c = Contact.objects.create(account=ig, external_id="u1")
+        Inbound.objects.create(contact=c, text="hi", external_id="e1", kind="dm")
+        j = self.client.get("/inbox/unread/").json()
+        self.assertEqual((j["p"]["ig"], j["g"]["ig_dm"]), (1, 1))
+        self.assertIn('data-unread="ig"', self.client.get("/").content.decode())
+        self.client.get(f"/inbox/ig/dm/{c.pk}/")
+        self.assertEqual(self.client.get("/inbox/unread/").json()["p"]["ig"], 0)
+        self.client.logout(); self.assertEqual(self.client.get("/inbox/unread/").status_code, 302)
+
+    def test_settings_tabs_use_two_column_grid(self):
+        for tab in ("general", "admins", "connect"):
+            with mock.patch("channels_.zernio.reconcile"), mock.patch("channels_.whatsapp.status", return_value={"status": "qr"}), mock.patch("channels_.whatsapp.qr", return_value=None):
+                self.assertIn('class="sgrid', self.client.get(f"/settings/?tab={tab}").content.decode(), tab)

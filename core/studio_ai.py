@@ -27,8 +27,8 @@ class NotReady(Exception):
 
 
 def cfg():
-    url, model = Setting.get("studio_ai_url") or "", Setting.get("studio_ai_model") or ""
-    return (url.rstrip("/"), model, Setting.get("studio_ai_key") or "") if url and model else None
+    from core import llm
+    return llm.cfg("studio_ai_")
 
 
 def caps():

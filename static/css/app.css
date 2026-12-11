@@ -2384,3 +2384,12 @@ body:has(.login) .login .card.setup-card{width:min(420px,100%);max-height:none;o
 /* setup submit: always visible; disabled = clearly muted, enabled = solid accent */
 .setup-card #go{background:var(--accent);color:var(--on-accent,#fff);border:0;opacity:1;min-height:44px;font-weight:700}
 .setup-card #go:disabled{background:var(--surface2);color:var(--t2);border:1px dashed var(--edge);box-shadow:none;opacity:1}
+
+/* ===== unread badges on header icons */
+a.pico{text-decoration:none}
+.pico .nbadge{position:absolute;top:-5px;inset-inline-end:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e11d48;color:#fff;font:800 11px/20px Vazirmatn,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg,#fff)}
+.nbadge[hidden],.num[hidden]{display:none!important}
+/* ===== settings: two cards per row */
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap,16px);align-items:stretch}
+.sgrid>*{min-width:0;margin:0!important;max-width:none!important}
+@media (max-width:900px){.sgrid{grid-template-columns:1fr}}

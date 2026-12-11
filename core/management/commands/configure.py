@@ -18,6 +18,8 @@ class Command(BaseCommand):
         p.add_argument("--ai-url", help="OpenAI-compatible base URL used for analytics reports, e.g. https://api.openai.com/v1")
         p.add_argument("--ai-model")
         p.add_argument("--ai-key", help="prefer env DIRECT_AI_KEY; omit for gateways that need no key")
+        p.add_argument("--llm-url", help="the server's own model for EVERY AI feature (WA/TG replies, analytics, studio), e.g. http://host.docker.internal:20128/v1")
+        p.add_argument("--llm-model", help="model or combo name, e.g. Free; key from env DIRECT_LLM_KEY")
         p.add_argument("--studio-url", help="OpenAI-compatible base URL for the Studio model, e.g. http://host.docker.internal:20128/v1")
         p.add_argument("--studio-model", help="model or combo name, e.g. Free; key from env DIRECT_STUDIO_KEY")
         p.add_argument("--tg-token", help="prefer env DIRECT_TG_TOKEN (bot token from @BotFather)")
@@ -25,7 +27,7 @@ class Command(BaseCommand):
         p.add_argument("--admin-password", help="prefer env DIRECT_ADMIN_PASSWORD; a random one is printed when omitted")
 
     def handle(self, *a, zernio_key=None, webhook=False, ai_url=None, ai_model=None, ai_key=None, tg_token=None, 
-               admin_user=None, admin_password=None, studio_url=None, studio_model=None, **kw):
+               admin_user=None, admin_password=None, studio_url=None, studio_model=None, llm_url=None, llm_model=None, **kw):
         Behavior.load()
         ai_key = ai_key or os.environ.get("DIRECT_AI_KEY", "")
         tg_token = tg_token or os.environ.get("DIRECT_TG_TOKEN", "")
@@ -39,6 +41,20 @@ class Command(BaseCommand):
                 Setting.put("ins_ai_key", ai_key.strip(), secret=True)
             self.stdout.write("analytics model saved")
         zernio_key = zernio_key or os.environ.get("DIRECT_ZERNIO_KEY", "").strip() or None
+        if llm_url or llm_model:
+            if not (llm_url and llm_model and llm_url.startswith(("http://", "https://"))):
+                raise CommandError("--llm-url (http/https) and --llm-model are both required")
+            from core import llm
+            Setting.put("llm_url", llm_url.strip()); Setting.put("llm_model", llm_model.strip())
+            if os.environ.get("DIRECT_LLM_KEY"):
+                Setting.put("llm_key", os.environ["DIRECT_LLM_KEY"].strip(), secret=True)
+            try:
+                llm.chat("Reply with OK only.", "ping", max_tokens=20, timeout=60)
+            except Exception as e:  # noqa: BLE001
+                raise CommandError(f"model saved but test call failed: {type(e).__name__}")
+            from django.core.cache import cache
+            cache.delete("studio_caps")
+            self.stdout.write("server model OK")
         if studio_url or studio_model:
             if not (studio_url and studio_model and studio_url.startswith(("http://", "https://"))):
                 raise CommandError("--studio-url (http/https) and --studio-model are both required")

@@ -147,7 +147,7 @@ def _thread(c, g):
 
 def _mark_read(c, g):
     ReadMark.objects.update_or_create(contact=c, tab=g, defaults={"at": timezone.now()})
-    cache.delete("inbox_unread")
+    cache.delete_many(["inbox_unread", "inbox_unread_map"])
 
 
 def _handle_post(request, c, p, g):
@@ -178,9 +178,13 @@ def _handle_post(request, c, p, g):
     c.outbound.filter(status__in=["pending", "held"], manual=False).update(status="cancelled")
 
 
+CHAN = {"wa": "/whatsapp/chat/", "tg": "/telegram/chat/"}   # WhatsApp/Telegram chats live in their own sections; the inbox is Instagram only
+
+
 def _urls(p, g, wa_page):
     if wa_page:
-        return {"chat": "/whatsapp/chat/", "list": "/whatsapp/chat/list/", "tab": "/whatsapp/chat/"}
+        b = CHAN[p]
+        return {"chat": b, "list": b + "list/", "tab": b}
     return {"chat": f"/inbox/{p}/{g}/", "list": f"/inbox/{p}/{g}/list/", "tab": f"/inbox/{p}/{g}/"}
 
 
@@ -195,10 +199,30 @@ def _wa_down():
     return not st
 
 
+def _chan(p, g, wa_page):
+    """wa_page=True is the WhatsApp/Telegram section (p is 'wa' or 'tg'); the inbox URLs accept Instagram only."""
+    if wa_page:
+        return (wa_page if wa_page in CHAN else "wa"), "dm"
+    if p != "ig":
+        raise Http404
+    return p, g
+
+
+@login_required
+def unread_json(request):
+    """Header/sidebar badges, polled every few seconds: unread conversations per platform and per Instagram tab."""
+    from django.http import JsonResponse
+    c = cache.get("inbox_unread_map")
+    if c is None:
+        c = {f"{a}_{b}": n for (a, b), n in unread_counts().items()}
+        cache.set("inbox_unread_map", c, 3)
+    tot = {k: sum(n for x, n in c.items() if x.startswith(k + "_")) for k, _ in PLATFORMS}
+    return JsonResponse({"p": tot, "g": c}, headers={"Cache-Control": "no-store"})
+
+
 @login_required
 def page(request, p="ig", g="dm", pk=None, wa_page=False):
-    if wa_page:
-        p, g = "wa", "dm"
+    p, g = _chan(p, g, wa_page)
     _check(p, g)
     c = get_object_or_404(Contact.objects.select_related("account"), pk=pk, account__kind=p) if pk else None
     if c and request.method == "POST":
@@ -212,7 +236,7 @@ def page(request, p="ig", g="dm", pk=None, wa_page=False):
            "counts": {f"{a}_{b}": n for (a, b), n in counts.items()}, "p_total": {a: sum(n for (x, _), n in counts.items() if x == a) for a, _ in PLATFORMS},
            "qs": request.GET.urlencode(), "u": _urls(p, g, wa_page), "wa_page": wa_page}
     if wa_page:
-        ctx.update(tab="chats", wa_down=_wa_down())
+        ctx.update(tab="chats", wa_down=_wa_down() if p == "wa" else False)
     if c:
         ctx.update(thread=_thread(c, g), last_comment=(c.inbound.filter(kind__in=GROUPS["comment"][1]).exclude(comment_id="").order_by("-created").first() if g == "comment" else None))
         if p == "ig" and g != "comment":
@@ -224,8 +248,7 @@ def page(request, p="ig", g="dm", pk=None, wa_page=False):
 
 @login_required
 def rows_part(request, p="wa", g="dm", wa_page=False):
-    if wa_page:
-        p, g = "wa", "dm"
+    p, g = _chan(p, g, wa_page)
     _check(p, g)
     sel = to_int(request.GET.get("sel"))
     return render(request, "_ix_list.html", {"p": p, "g": g, "rows": _rows(p, g, request.GET.get("q", "").strip()[:60], request.GET.get("unread") == "1"), "sel": sel,
@@ -234,8 +257,7 @@ def rows_part(request, p="wa", g="dm", wa_page=False):
 
 @login_required
 def messages_part(request, p="wa", g="dm", pk=None, wa_page=False):
-    if wa_page:
-        p, g = "wa", "dm"
+    p, g = _chan(p, g, wa_page)
     _check(p, g)
     c = get_object_or_404(Contact.objects.select_related("account"), pk=pk, account__kind=p)
     _mark_read(c, g)

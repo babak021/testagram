@@ -213,7 +213,7 @@ def think(p):
         rule = engine.pick(rules, kind, text, media_id)
         if not rule and kind in ("dm", "welcome") and c.account.kind in ("tg", "wa") and Setting.get(f"mode_{c.account.kind}") == "ai":
             try:
-                ans = ai.reply(c.account.kind, text)
+                ans = ai.reply(c.account.kind, text, c)
             except Exception as e:  # provider down or key wrong: stay silent, never loop
                 import logging
                 logging.getLogger(__name__).warning("ai reply failed: %s", e)

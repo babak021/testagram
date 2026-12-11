@@ -98,7 +98,7 @@ direct-panel uninstall [--purge]       remove the panel (see below)
 
 Panel: **Settings → General → Update** (shows the current version; the server checks GitHub once a day and the button installs only when `VERSION` on GitHub is newer), or `direct-panel update`. The updater downloads the repository, **backs up the database and code**, rebuilds, restarts, checks health, and **rolls back automatically** if anything fails. `.env` and your data are never touched.
 
-To publish a release: raise the number in `VERSION` (e.g. `5.0.0.2`) and push. Commits without a `VERSION` bump are not offered to installs. The updater also pulls fresh base images (`docker compose pull`) before rebuilding. Studio AI: `DIRECT_STUDIO_KEY=… python manage.py configure --studio-url http://host.docker.internal:20128/v1 --studio-model Free` (any OpenAI-compatible gateway).
+To publish a release: raise the number in `VERSION` (e.g. `5.0.0.2`) and push. Commits without a `VERSION` bump are not offered to installs. The updater also pulls fresh base images (`docker compose pull`) before rebuilding. Server AI (WhatsApp/Telegram replies, analytics, studio): `DIRECT_LLM_KEY=… python manage.py configure --llm-url http://host.docker.internal:20128/v1 --llm-model Free` (any OpenAI-compatible gateway; the panel shows no model/key fields, owners only write reply instructions).
 
 ### Backup and restore
 
@@ -270,7 +270,7 @@ direct-panel uninstall [--purge]       حذف پنل (پایین‌تر توضی
 
 از پنل: **تنظیمات ← عمومی ← به‌روزرسانی** (نسخهٔ فعلی نمایش داده می‌شود؛ سرور روزی یک‌بار GitHub را بررسی می‌کند و دکمه فقط وقتی نصب می‌کند که `VERSION` در GitHub جدیدتر باشد)، یا `direct-panel update`. مخزن دریافت می‌شود، **از دیتابیس و کد پشتیبان گرفته می‌شود**، ساخت و راه‌اندازی مجدد انجام می‌شود، سلامت بررسی می‌شود و اگر چیزی خراب شود **خودکار به نسخهٔ قبل برمی‌گردد**. به `.env` و داده‌ها دست نمی‌زند.
 
-انتشار نسخهٔ جدید: عدد فایل `VERSION` را بالا ببرید (مثلاً `5.0.0.2`) و push کنید؛ کامیت بدون تغییر `VERSION` به نصب‌ها پیشنهاد نمی‌شود. به‌روزرسان قبل از ساخت، ایمیج‌های پایه را هم `docker compose pull` می‌کند. هوش مصنوعی استودیو: `DIRECT_STUDIO_KEY=… python manage.py configure --studio-url http://host.docker.internal:20128/v1 --studio-model Free`.
+انتشار نسخهٔ جدید: عدد فایل `VERSION` را بالا ببرید (مثلاً `5.0.0.2`) و push کنید؛ کامیت بدون تغییر `VERSION` به نصب‌ها پیشنهاد نمی‌شود. به‌روزرسان قبل از ساخت، ایمیج‌های پایه را هم `docker compose pull` می‌کند. هوش مصنوعی سرور (پاسخ واتس‌اپ/تلگرام، آنالیز، استودیو): `DIRECT_LLM_KEY=… python manage.py configure --llm-url http://host.docker.internal:20128/v1 --llm-model Free`؛ در پنل فیلد مدل و کلید نیست و مالک فقط دستورالعمل پاسخ را می‌نویسد.
 
 ### پشتیبان و بازیابی
 

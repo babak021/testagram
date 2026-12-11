@@ -16,12 +16,15 @@ def _badge(n):
     return "" if not n else "۹۹+" if n > 99 else str(n).translate(_FA)
 
 
-def _unread():
-    from inbox.views import unread_total
+def _unread_p():
+    from inbox.views import unread_counts
     try:
-        return unread_total()
+        out = {}
+        for (p, _), n in unread_counts().items():
+            out[p] = out.get(p, 0) + n
+        return out
     except Exception:  # noqa: BLE001 - a badge must never take a page down
-        return 0
+        return {}
 
 
 PLATS = (("ig", "اینستاگرام"), ("wa", "واتس‌اپ"), ("tg", "تلگرام"))
@@ -72,6 +75,6 @@ def globals(request):
         if left is not None and left <= 7:
             txt = "موعد پرداخت ماهانه گذشته است" if left < 0 else "امروز موعد پرداخت ماهانه است" if left == 0 else f"{str(left).translate(_FA)} روز تا موعد پرداخت ماهانه"
             items.insert(0, Notice(kind="billing", title=txt, body="برای ادامهٔ خدمات، پرداخت را انجام دهید.", created=now))
-        extra = {"HEADER_CONN": conn_state(), "NOTICES": items, "NOTICE_N": len(items), "INBOX_UNREAD": _badge(_unread())}
+        extra = {"HEADER_CONN": conn_state(), "NOTICES": items, "NOTICE_N": len(items), "UNREAD_P": _unread_p()}
     return {**extra, "ASSET_V": ASSET_V, "PUBLIC_URL": settings.PUBLIC_URL,
             "PAGE_NAME": (page.username if page else "") or "دایرکت", "LOGO": (page.avatar if page and page.avatar.startswith("https://") else "")}

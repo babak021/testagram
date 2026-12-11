@@ -2,7 +2,7 @@
 {% block title %}پروندهٔ مشتری{% endblock %}
 {% block content %}
 <div class="top"><div><h1><bdi>{{ c.name|default:c.label }}</bdi></h1><p class="sub"><span class="tag">{{ c.account|badge }}</span> {% if c.username %}<bdi dir="ltr">@{{ c.username }}</bdi>{% endif %}</p></div>
- <div class="acts"><a class="btn pr" href="{% if c.account.kind == 'ig' %}{% url 'inbox_chat' 'ig' 'dm' c.pk %}{% else %}{% url 'inbox_chat' c.account.kind 'dm' c.pk %}{% endif %}">پاسخ در صندوق پیام</a><a class="btn" href="{% url 'crm' %}">بازگشت به لیست</a></div></div>
+ <div class="acts"><a class="btn pr" href="{% if c.account.kind == 'ig' %}{% url 'inbox_chat' 'ig' 'dm' c.pk %}{% elif c.account.kind == 'wa' %}{% url 'wa_chat' c.pk %}{% else %}{% url 'tg_chat' c.pk %}{% endif %}">پاسخ در صندوق پیام</a><a class="btn" href="{% url 'crm' %}">بازگشت به لیست</a></div></div>
 {% include "_crm_nav.html" with crm_tab="list" %}
 <div class="crm-one">
  <form method="post" class="g pad crm-form">{% csrf_token %}
