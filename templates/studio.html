@@ -75,6 +75,11 @@
     </section>
   </div>
 
+  {% if ai_edit %}<form class="g pad ed-ai" id="ai" action="{% url 'studio_ai_edit' %}" data-csrf="{{ csrf_token }}">
+    <h3>دستیار ویرایش</h3>
+    <div class="field"><label for="aiq">چه تغییری می‌خواهید؟</label><textarea id="aiq" rows="2" maxlength="1000" placeholder="مثلاً: ریلز ۹:۱۶ کن، رنگ گرم، و در ثانیهٔ ۱ تا ۳ بنویس «تخفیف ویژه»"></textarea></div>
+    <button class="btn pr">اعمال</button> <span class="help" id="aimsg" role="status"></span>
+  </form>{% endif %}
   <div class="ed-act g pad">
     <button type="button" class="btn pr" id="go">ساخت ویدیو</button><button type="button" class="btn" id="quick">پیش‌نمایش سریع</button><button type="button" class="btn danger" id="cancel" hidden>لغو</button>
     <div id="prog" hidden class="prog"><progress id="pbar" max="1" value="0"></progress><bdi id="pct">۰٪</bdi></div>

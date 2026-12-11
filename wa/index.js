@@ -116,8 +116,8 @@ async function open () {
   state.status = 'connecting'; state.qr = null
   const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH)
   let version
-  try { ({ version } = await fetchLatestBaileysVersion()) } catch {}
-  sock = makeWASocket({ auth, logger: log, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: true, ...(version ? { version } : {}) })
+  try { ({ version } = await Promise.race([fetchLatestBaileysVersion(), new Promise((_, r) => setTimeout(() => r(new Error('version timeout')), 8000))])) } catch {}
+  sock = makeWASocket({ auth, logger: log, browser: Browsers.macOS('Chrome'), markOnlineOnConnect: false, syncFullHistory: true, ...(version ? { version } : {}) })
   sock.ev.on('creds.update', saveCreds)
   sock.ev.on('connection.update', async u => {
     if (u.qr) { fails = 0; state.status = 'qr'; state.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }) }
@@ -191,7 +191,7 @@ export const server = http.createServer(async (req, res) => {
     }
     if (req.url === '/send') { const r = await sock.sendMessage(b.jid, { text: String(b.text || '') }); return send(200, { id: r?.key?.id }) }
     if (req.url === '/send-voice') { const r = await sock.sendMessage(b.jid, { audio: Buffer.from(String(b.b64 || ''), 'base64'), mimetype: 'audio/ogg; codecs=opus', ptt: true }); return send(200, { id: r?.key?.id }) }
-    if (req.url === '/reconnect') { try { await sock?.logout() } catch {} fs.rmSync(AUTH, { recursive: true, force: true }); state.me = null; fails = 0; clearTimeout(timer); timer = setTimeout(start, 500); return send(200, {}) }
+    if (req.url === '/reconnect') { const old = sock; sock = null; try { old?.ev.removeAllListeners(); await old?.logout() } catch {} try { old?.end(undefined) } catch {} fs.rmSync(AUTH, { recursive: true, force: true }); state.status = 'connecting'; state.qr = null; state.me = null; fails = 0; clearTimeout(timer); timer = setTimeout(start, 500); return send(200, {}) }
     if (req.url === '/logout') { await sock?.logout().catch(() => {}); fs.rmSync(AUTH, { recursive: true, force: true }); state.status = 'connecting'; state.me = null; fails = 0; clearTimeout(timer); timer = setTimeout(start, 1000); return send(200, {}) }
     return send(404, {})
   } catch (e) { return send(500, { error: String(e?.message || e) }) }

@@ -87,19 +87,25 @@ function layout() {
   vid.style.filter = lookCss(); frame();
 }
 const lookCss = () => { const l = st.look; return `brightness(${l.b}) contrast(${l.c}) saturate(${l.s}) grayscale(${l.g}) sepia(${l.sep})`; };
+let queued = false;
 function frame() {
+  if (queued) return; queued = true;
+  requestAnimationFrame(draw);
+}
+function draw() {
+  queued = false;
   ctx.clearRect(0, 0, cv.width, cv.height);
   const c = cur();
   if (c) drawSubs(ctx, cv.width, cv.height, st.subs, offset() + vid.currentTime - c.trim[0], st.sub);
   const [a, b] = c ? c.trim : [0, 0];
   if (!vid.paused && vid.currentTime >= b) { vid.pause(); vid.currentTime = a; }
   $('#now').textContent = fmt(c ? offset() + vid.currentTime - c.trim[0] : 0);
-  requestAnimationFrame(frame);
+  if (!vid.paused && !document.hidden) frame();   // only animate while playing
 }
+['play', 'seeked', 'timeupdate', 'loadeddata'].forEach((ev) => vid.addEventListener(ev, frame));
 vid.addEventListener('play', () => { const t = cur().trim; if (vid.currentTime < t[0] || vid.currentTime >= t[1]) vid.currentTime = t[0]; syncMusic(true); });
 vid.addEventListener('pause', () => mus.pause());
 vid.addEventListener('seeked', () => syncMusic(!vid.paused));
-vid.addEventListener('volumechange', () => {});
 function syncMusic(play) {
   if (!st.music) return;
   mus.volume = st.musicVol; vid.volume = st.origVol;
@@ -141,12 +147,12 @@ function renderSubs() {
     const [a, b] = $$('input', r), t = $('textarea', r); t.value = s.t;
     a.onchange = () => { s.s = Math.max(0, +a.value); renderSubs(); };
     b.onchange = () => { s.e = Math.max(s.s + 0.2, +b.value); renderSubs(); };
-    t.oninput = () => { s.t = t.value; };
+    t.oninput = () => { s.t = t.value; frame(); };
     t.onfocus = () => { const P = plan(st.clips); let i = P.S.findLastIndex((x) => x <= s.s + 1e-6); i = Math.max(0, i); if (i !== st.sel) select(i); vid.currentTime = cur().trim[0] + Math.max(0, s.s - P.S[i]); };
     $('button', r).onclick = () => { st.subs.splice(i, 1); renderSubs(); };
     box.append(r);
   });
-  $('#subcount').textContent = fa(st.subs.length);
+  $('#subcount').textContent = fa(st.subs.length); frame();
 }
 $('#subAdd').onclick = () => {
   const s = Math.max(0, offset() + vid.currentTime - cur().trim[0]); st.subs.push({ s, e: Math.min(plan(st.clips).total, s + 2.5), t: '' }); renderSubs();
@@ -167,10 +173,10 @@ $('#srt').onchange = async (e) => {
   st.subs = r; renderSubs(); msg(`${fa(r.length)} خط زیرنویس اضافه شد`);
 };
 $('#subClear').onclick = () => { st.subs = []; renderSubs(); };
-$('#ssize').oninput = (e) => st.sub.size = +e.target.value;
-$$('[name=spos]').forEach((r) => r.onchange = () => st.sub.pos = r.value);
-$('#scol').oninput = (e) => st.sub.color = e.target.value;
-$('#sbg').onchange = (e) => st.sub.bg = e.target.checked;
+$('#ssize').oninput = (e) => { st.sub.size = +e.target.value; frame(); };
+$$('[name=spos]').forEach((r) => r.onchange = () => { st.sub.pos = r.value; frame(); });
+$('#scol').oninput = (e) => { st.sub.color = e.target.value; frame(); };
+$('#sbg').onchange = (e) => { st.sub.bg = e.target.checked; frame(); };
 $('#srtOut').onclick = () => {
   const p = (n, w = 2) => String(n).padStart(w, '0'), tc = (t) => { const ms = Math.round(t * 1000); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
   const txt = st.subs.filter((s) => s.t.trim()).map((s, i) => `${i + 1}\n${tc(s.s)} --> ${tc(s.e)}\n${s.t}\n`).join('\n');
@@ -212,6 +218,37 @@ $('#dl').onclick = () => st.result && dl(st.result.blob, 'studio-' + Date.now() 
 $('#use').onclick = async () => {
   if (!st.result) return;
   try { await window.StudioHandoff.put(st.result.blob); location.href = $('#use').dataset.next; } catch { msg('انتقال ناموفق بود؛ فایل را دانلود و در زمان‌بندی انتخاب کنید', true); }
+};
+
+/* ---------- AI assistant (server model returns a validated list of edit ops) ---------- */
+function applyOps(ops) {
+  for (const o of ops) {
+    if (o.op === 'aspect') { st.aspect = o.v; const r = $(`[name=aspect][value="${o.v}"]`); if (r) r.checked = true; }
+    else if (o.op === 'look') { st.look = { ...LOOKS[o.v] }; const r = $(`[name=look][value="${o.v}"]`); if (r) r.checked = true; }
+    else if (o.op === 'adjust') ['b', 'c', 's'].forEach((k) => { if (k in o) st.look[k] = o[k]; });
+    else if (o.op === 'sub') st.subs.push({ s: o.s, e: o.e, t: o.t });
+    else if (o.op === 'clear_subs') st.subs = [];
+    else if (o.op === 'sub_style') { Object.assign(st.sub, o); delete st.sub.op; $('#ssize').value = st.sub.size; $('#scol').value = st.sub.color; $('#sbg').checked = st.sub.bg; const r = $(`[name=spos][value="${st.sub.pos}"]`); if (r) r.checked = true; }
+    else if (o.op === 'volume') { if ('orig' in o) { st.origVol = o.orig; $('#oaudio').value = o.orig; vid.volume = o.orig; } if ('music' in o) { st.musicVol = o.music; $('#mvol').value = o.music; mus.volume = o.music; } }
+    else if (o.op === 'trim' && st.clips[o.clip]) { const c = st.clips[o.clip], d = c.info.duration; c.trim = [Math.min(o.s, d), Math.min(o.e, d)]; }
+  }
+  ['b', 'c', 's'].forEach((k) => $('#f' + k).value = st.look[k]);
+  if (plan(st.clips).total > MAX_TOTAL) msg(`مجموع طول ویدیو حداکثر ${fa(MAX_TOTAL / 60)} دقیقه است`, true);
+  layout(); trimUI(); strip(); renderSubs();
+}
+const ai = $('#ai');
+if (ai) ai.onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('#aiq').value.trim(), b = $('button', ai), out = $('#aimsg');
+  if (!q || !st.clips.length) return;
+  b.disabled = true; out.textContent = 'در حال فکر کردن…';
+  try {
+    const r = await fetch(ai.action, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ai.dataset.csrf },
+      body: JSON.stringify({ prompt: q, clips: st.clips.map(clipLen) }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'خطا');
+    applyOps(j.ops || []); out.textContent = j.note || 'انجام شد';
+  } catch (err) { out.textContent = err.message || 'ناموفق بود'; } finally { b.disabled = false; }
 };
 
 /* ---------- drop zone ---------- */

@@ -481,7 +481,7 @@ class BehaviorForm(forms.ModelForm):
     def clean_daily_cap(self):
         n = self.cleaned_data["daily_cap"]
         if not 1 <= n <= DAILY_MAX:
-            raise ValidationError(f"سقف روزانه باید بین ۱ تا {DAILY_MAX} باشد (سهمیهٔ ماهانهٔ ۱۰٬۰۰۰ پیام زرنیو)")
+            raise ValidationError(f"سقف روزانه باید بین ۱ تا {DAILY_MAX} باشد")
         return n
 
     class Meta:
@@ -528,7 +528,7 @@ def accounts(request):
             messages.error(request, "; ".join(e.messages) if hasattr(e, "messages") else str(e))
         return redirect("/settings/?tab=connect")
     by = {k: list(Account.objects.filter(kind=k)) for k in LIMITS}
-    return render(request, "accounts.html", {"by": by, "LIMITS": LIMITS, "zernio_ok": bool(settings.ZERNIO_API_KEY or Setting.get("zernio_key")),
+    return render(request, "accounts.html", {"by": by, "LIMITS": LIMITS,
                                              "wa": whatsapp.status()})
 
 
@@ -550,7 +550,7 @@ def connect(request, platform):
     try:
         url = zernio.connect_url("instagram", f"{settings.PUBLIC_URL}/accounts/callback/{tok}/")
     except Exception as e:  # noqa: BLE001
-        return _connect_page(request, False, "کلید زرنیو تنظیم نشده است" if getattr(e, "code", "") == "no_key" else "اتصال به زرنیو ممکن نشد؛ چند لحظه بعد دوباره تلاش کنید")
+        return _connect_page(request, False, "سرویس اتصال اینستاگرام هنوز پیکربندی نشده است؛ با پشتیبانی تماس بگیرید" if getattr(e, "code", "") == "no_key" else "اتصال به اینستاگرام ممکن نشد؛ چند لحظه بعد دوباره تلاش کنید")
     return redirect(url)
 
 
@@ -566,7 +566,7 @@ def connect_callback(request, token=""):
         return _connect_page(request, False, "اتصال از سمت اینستاگرام لغو یا رد شد؛ دوباره تلاش کنید")
     ext = g.get("accountId", "")
     if not ext:
-        return _connect_page(request, False, "پاسخی از زرنیو نیامد؛ دوباره تلاش کنید")
+        return _connect_page(request, False, "پاسخی از اینستاگرام نیامد؛ دوباره تلاش کنید")
     try:  # never trust the query string: the account must really exist in our Zernio profile and be live
         info = next((a for a in zernio.accounts() if a.get("id") == ext), None)
     except Exception:  # noqa: BLE001
@@ -626,6 +626,8 @@ def wa_status(request):
             Account.objects.create(kind="wa", external_id=jid, username=num)
         Account.objects.filter(kind="wa").update(active=True, external_id=jid, username=num)   # a re-paired phone number replaces the old label
     elif st.get("status") == "qr":
+        Account.objects.filter(kind="wa", active=True).update(active=False)
+    if st.get("status") == "qr":
         try:
             st["qr"] = whatsapp.qr()
         except Exception:
@@ -840,7 +842,7 @@ def post_new(request):
                     messages.success(request, "زمان‌بندی شد")
                 except Exception as e:
                     service.finish(sp, "failed", str(e))
-                    messages.error(request, f"ارسال به زرنیو ناموفق بود: {e}")
+                    messages.error(request, "ارسال به اینستاگرام ناموفق بود؛ جزئیات در فهرست زمان‌بندی")
                 return redirect(f"/posts/?type={tab}")
     now_l = timezone.localtime().replace(second=0, microsecond=0)
     k0 = kind if kind in KINDS else ("story" if tab == "story" else "trial" if tab == "trial" else (f["type"].value() if f["type"].value() in ("carousel", "reel") else "post"))
@@ -861,8 +863,63 @@ STUDIO_TABS = [("editor", "ادیتور ویدیو", "/studio/"), ("images", "ع
 
 
 def _studio(request, tpl, section):
-    # ponytail: AI tabs are UI only until a model is connected on the customer's install (ai_studio_connected setting)
-    return render(request, tpl, {"stabs": STUDIO_TABS, "section": section, "connected": bool(Setting.get("studio_ai_combo"))})
+    from core import studio_ai
+    caps = studio_ai.caps()
+    on = {"editor": caps["edit"], "images": caps["image"], "videos": caps["video"]}[section]
+    return render(request, tpl, {"stabs": STUDIO_TABS, "section": section, "connected": on, "ai_edit": caps["edit"]})
+
+
+def _ai_json(request):
+    import json as _j
+    if request.method != "POST":
+        return None, JsonResponse({"error": "POST"}, status=405)
+    if len(request.body) > 20000:
+        return None, JsonResponse({"error": "درخواست بیش از حد بزرگ است"}, status=413)
+    try:
+        d = _j.loads(request.body)
+        return (d if isinstance(d, dict) else {}), None
+    except ValueError:
+        return None, JsonResponse({"error": "درخواست نامعتبر"}, status=400)
+
+
+@login_required
+def studio_ai_edit(request):
+    from core import studio_ai
+    d, err = _ai_json(request)
+    if err:
+        return err
+    prompt = str(d.get("prompt") or "").replace("\x00", "").strip()[:1000]
+    clips = [x for x in (d.get("clips") or [])[:30] if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x <= 600]
+    if not prompt or not clips:
+        return JsonResponse({"error": "اول ویدیو را باز کنید و درخواست را بنویسید"}, status=400)
+    try:
+        if not studio_ai.caps()["edit"]:
+            raise studio_ai.NotReady("مدل استودیو متصل نیست")
+        studio_ai.spend("edit")
+        return JsonResponse(studio_ai.edit(prompt, clips))
+    except studio_ai.NotReady as e:
+        return JsonResponse({"error": str(e)}, status=429 if "سقف" in str(e) else 503)
+    except Exception:  # noqa: BLE001 - gateway down / bad answer: never a 500 page
+        return JsonResponse({"error": "مدل پاسخ نداد؛ چند لحظه بعد دوباره امتحان کنید"}, status=502)
+
+
+@login_required
+def studio_ai_image(request):
+    from core import studio_ai
+    d, err = _ai_json(request)
+    if err:
+        return err
+    prompt = str(d.get("prompt") or "").replace("\x00", "").strip()[:1000]
+    size = {"1:1": "1024x1024", "4:5": "1024x1280", "9:16": "1024x1792"}.get(d.get("ar"), "1024x1024")
+    if not prompt:
+        return JsonResponse({"error": "توضیح را بنویسید"}, status=400)
+    try:
+        studio_ai.spend("image")
+        return JsonResponse({"src": studio_ai.image(prompt, size)})
+    except studio_ai.NotReady as e:
+        return JsonResponse({"error": str(e)}, status=503)
+    except Exception:  # noqa: BLE001
+        return JsonResponse({"error": "ساخت عکس ناموفق بود؛ دوباره امتحان کنید"}, status=502)
 
 
 @login_required
@@ -922,7 +979,7 @@ def post_edit(request, pk):
                 if sp.zernio_post_id:
                     zernio.update_post(sp.zernio_post_id, **_zbody(sp))
             except Exception as e:
-                raise ValidationError(f"به‌روزرسانی در زرنیو ناموفق بود: {e}")
+                raise ValidationError("به‌روزرسانی در اینستاگرام ناموفق بود؛ دوباره تلاش کنید")
             if new_cover and old[1]:
                 try:
                     os.remove(f"{settings.MEDIA_ROOT}/{os.path.basename(old[1])}")
@@ -1034,7 +1091,7 @@ def _camp_export(request):
     data = portable.export(list(qs))
     if not data["campaigns"]:
         messages.error(request, "کمپینی برای خروجی گرفتن نیست")
-        return redirect("/settings/?tab=backup")
+        return redirect("/settings/?tab=general")
     import json
     r = HttpResponse(json.dumps(data, ensure_ascii=False, indent=1), content_type="application/json; charset=utf-8")
     r["Content-Disposition"] = f'attachment; filename="campaigns-{timezone.localdate():%Y%m%d}.json"'
@@ -1067,27 +1124,25 @@ def _camp_import(request):
         messages.warning(request, f"و {portable.fa(len(res['skipped']) - 10)} مورد دیگر هم اضافه نشد")
 
 
-def _upd_act(request, act):
+def _upd_act(request):
+    """The only update action in the panel: fetch from GitHub and install when the VERSION there is newer (repo/branch are set by the installer)."""
     from core import updater
     if not updater.available():
-        return messages.error(request, "به‌روزرسانگر روی سرور نصب نیست. روی سرور `bash deploy/install-updater.sh` را اجرا کنید.")
+        return messages.error(request, "به‌روزرسان روی سرور نصب نیست")
     cur = updater.state()
     if cur.get("phase") in ("fetching", "checking", "backup", "building", "restarting", "verifying", "rollback"):
         return messages.error(request, "یک عملیات در حال انجام است؛ صبر کنید تمام شود")
-    if act == "upd_save":
-        repo, branch = updater.clean_repo(request.POST.get("repo")), updater.clean_branch(request.POST.get("branch"))
-        tok = request.POST.get("token", "").strip()
-        if not repo:
-            return messages.error(request, "آدرس باید از نوع https://github.com/نام/مخزن باشد")
-        if not branch:
-            return messages.error(request, "نام شاخه نامعتبر است")
-        if tok and not re.fullmatch(r"[A-Za-z0-9_-]{10,255}", tok):
-            return messages.error(request, "توکن نامعتبر است")
-        updater.request("config", repo, branch, token=tok, clear_token=bool(request.POST.get("clear_token")))
-        return messages.success(request, "تنظیمات به‌روزرسانی ذخیره شد")
     if not cur.get("repo"):
-        return messages.error(request, "اول آدرس مخزن GitHub را ذخیره کنید")
-    updater.request({"upd_check": "check", "upd_apply": "apply", "upd_rollback": "rollback"}[act], force=bool(request.POST.get("force")))
+        return messages.error(request, "منبع به‌روزرسانی روی سرور تنظیم نشده است")
+    updater.request("apply")
+    messages.success(request, "به‌روزرسانی شروع شد")
+
+
+def _version():
+    try:
+        return (settings.BASE_DIR / "VERSION").read_text()[:40].strip()
+    except OSError:
+        return ""
 
 
 @login_required
@@ -1109,8 +1164,8 @@ def settings_page(request):
             return _camp_export(request)
         if act == "camp_import":
             _camp_import(request)
-        elif act in ("upd_save", "upd_check", "upd_apply", "upd_rollback"):
-            _upd_act(request, act)
+        elif act == "upd_apply":
+            _upd_act(request)
         elif act == "calendar" and request.POST.get("calendar") in ("jalali", "gregorian"):
             Setting.put("calendar", request.POST["calendar"])
             messages.success(request, "تقویم ذخیره شد")
@@ -1141,22 +1196,13 @@ def settings_page(request):
             else:
                 Setting.put("ins_news_sources", "\n".join(lines[:8]))
                 messages.success(request, "منابع اخبار الگوریتم ذخیره شد")
-        elif act == "zernio_key" and request.POST.get("key", "").strip():
-            Setting.put("zernio_key", request.POST["key"].strip(), secret=True)
-            try:
-                if not Setting.get("zernio_profile"):
-                    Setting.put("zernio_profile", zernio.default_profile() or "")
-            except Exception as e:
-                messages.error(request, f"کلید ذخیره شد ولی بررسی ناموفق بود: {e}")
-            else:
-                messages.success(request, "کلید زرنیو ذخیره شد")
         return redirect(f"{request.path}?tab={tab}")
-    if tab == "backup":
-        return render(request, "settings.html", {"tab": tab, "camps": Rule.objects.select_related("account").order_by("-created"), "cal": Setting.get("calendar", "jalali")})
-    if tab == "update":
+    if tab in ("backup", "update"):  # both moved into the general tab
+        return redirect("/settings/?tab=general")
+    extra = {}
+    if tab == "general":
         from core import updater
-        st = updater.state()
-        return render(request, "settings.html", {"tab": tab, "upd": st, "upd_ok": updater.available(), "cal": Setting.get("calendar", "jalali")})
+        extra = {"camps": Rule.objects.select_related("account").order_by("-created"), "upd": updater.state(), "upd_ok": updater.available(), "version": _version()}
     if tab == "connect":
         try:
             zernio.reconcile()
@@ -1164,8 +1210,8 @@ def settings_page(request):
             pass
     by = {k: list(Account.objects.filter(kind=k)) for k in LIMITS}
     return render(request, "settings.html", {"tab": tab, "admins": User.objects.order_by("date_joined"), "cal": Setting.get("calendar", "jalali"),
-                  "by": by, "LIMITS": LIMITS, "wa": whatsapp.status(), "zernio_ok": bool(settings.ZERNIO_API_KEY or Setting.get("zernio_key")),
-                  "news_src": "\n".join(__import__("insights.news", fromlist=["x"]).sources())})
+                  "by": by, "LIMITS": LIMITS, "wa": whatsapp.status(),
+                  "news_src": "\n".join(__import__("insights.news", fromlist=["x"]).sources()), **extra})
 
 
 @login_required

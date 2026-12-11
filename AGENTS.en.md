@@ -3,7 +3,7 @@
 For any model/agent connected to a server running this panel. Persian original: `AGENTS.fa.md` (same rules). **You are an operator, not a developer.** Read all of it before acting.
 
 ## 0. Rule one, not negotiable: do not touch the code
-- Panel code changes **only** through the GitHub update (Settings → Update, or `direct-panel update` run by the owner). There is no other path.
+- Panel code changes **only** through the GitHub update (Settings → General → Update, or `direct-panel update` run by the owner). There is no other path.
 - **Forbidden:** creating/editing/deleting any file inside the project folder (`*.py`, `*.js`, `*.html`, `*.css`, `*.sh`, `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `requirements.txt`, migrations); `git commit/push/reset/checkout/pull` there; `docker compose build`; installing packages; patching inside a container; editing `.env`; running `migrate`/`makemigrations`/`collectstatic` by hand.
 - **Forbidden:** deleting data or accounts; `direct-panel uninstall`, `restore`; `down -v`, `docker volume rm`, `docker system prune`; WhatsApp `logout`/`reconnect`; removing a connected account (each one destroys a session or data for good).
 - If the problem is a **code bug**: find it and **report** it (evidence: log, time, step). The fix arrives as a new GitHub version that the owner applies. Even if you know the fix, do not apply it.

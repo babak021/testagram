@@ -11,7 +11,7 @@
         <form method="post" action="{% url 'account_remove' a.pk %}" class="inline" onsubmit="return confirm('این اکانت جدا شود؟')">{% csrf_token %}<button class="btn sm ghost danger">جدا کردن</button></form></div>
     {% endfor %}
     {% if by.ig|length < LIMITS.ig %}
-      {% if zernio_ok %}<a class="btn pr" style="margin-top:14px;width:100%" href="{% url 'connect' 'instagram' %}">اتصال اینستاگرام</a>
+      {% if True %}<a class="btn pr" style="margin-top:14px;width:100%" href="{% url 'connect' 'instagram' %}">اتصال اینستاگرام</a>
       {% else %}<button class="btn" style="margin-top:14px;width:100%" disabled>اتصال اینستاگرام</button><p class="note">بعد از تنظیم کلید API روی سرور فعال می‌شود</p>{% endif %}
     {% endif %}
   </div>

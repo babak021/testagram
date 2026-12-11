@@ -30,11 +30,27 @@ GITHUB = r"https://github\.com/[A-Za-z0-9._-]{1,39}/[A-Za-z0-9._-]{1,100}"
 REPO_RE = re.compile(GITHUB + (r"|file:///[A-Za-z0-9_./-]{1,200}" if os.environ.get("DIRECT_UPDATE_ALLOW_LOCAL") == "1" else ""))
 BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,59}")
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{10,255}")
-EXCLUDES = ["/.git", "/.update", "/.env", "/.install-meta", "/wa/node_modules", "/frontend/node_modules", "/design", "/.hermes", "__pycache__", "*.pyc", "/.hermes", "/.coverage", "/.ruff_cache", "/.venv"]
+EXCLUDES = ["/.git", "/.update", "/.env", "/.install-meta", "/wa/node_modules", "/frontend/node_modules", "/design", "/.hermes", "__pycache__", "*.pyc", "/.hermes", "/.coverage", "/.ruff_cache", "/.venv", "/docker-compose.override.yml"]
 NEED = ["manage.py", "docker-compose.yml", "Dockerfile", "requirements.txt", "deploy/update.py", "direct/settings.py"]
 KEEP_BACKUPS = 5
 S = {}
 TOKEN = ""
+
+
+def version(base):
+    """VERSION file -> (text, tuple). Missing/garbled -> ("", ())."""
+    try:
+        with open(os.path.join(base, "VERSION")) as f:
+            v = f.read(40).strip()
+    except OSError:
+        return "", ()
+    return (v, tuple(int(x) for x in v.split("."))) if re.fullmatch(r"\d{1,4}(\.\d{1,4}){0,4}", v) else ("", ())
+
+
+def newer(remote_sha, installed_sha):
+    """A release is a VERSION bump on GitHub; a plain commit without a bump is not offered. No VERSION file -> compare commits."""
+    rv, iv = version(SRC)[1], version(ROOT)[1]
+    return rv > iv if rv and iv else remote_sha != installed_sha
 
 
 def now():
@@ -145,7 +161,7 @@ def sync(repo, branch):
     git(["-C", SRC, "reset", "--hard", "-q", "FETCH_HEAD"], auth=False)
     git(["-C", SRC, "clean", "-fdxq"], auth=False)
     g = lambda *a: git(["-C", SRC, *a], auth=False).stdout.strip()
-    return {"sha": g("rev-parse", "HEAD"), "subject": g("log", "-1", "--format=%s")[:200], "date": g("log", "-1", "--format=%cI")}
+    return {"sha": g("rev-parse", "HEAD"), "subject": g("log", "-1", "--format=%s")[:200], "date": g("log", "-1", "--format=%cI"), "version": version(SRC)[0]}
 
 
 def sanity():
@@ -234,7 +250,7 @@ def healthy(wait=150):
 
 def finish_ok(sha, subject):
     put_cfg(installed=sha, installed_at=now(), subject=subject)
-    save(installed=sha, installed_at=now(), installed_subject=subject, available=False)
+    save(installed=sha, installed_at=now(), installed_subject=subject, installed_version=version(ROOT)[0], available=False)
     if os.path.isdir(os.path.join(ROOT, ".git")) and not NO_DOCKER:
         subprocess.run(["git", "add", "-A"], cwd=ROOT, capture_output=True)
         subprocess.run(["git", "-c", "user.name=updater", "-c", "user.email=updater@local", "commit", "-qm", f"update from github {sha[:10]}: {subject}"], cwd=ROOT, capture_output=True)
@@ -257,8 +273,8 @@ def do_apply(r, rollback_from=None):
         return
     save(phase="fetching", msg="دریافت آخرین نسخه از GitHub…", ok=None)
     info = sync(c["repo"], c["branch"])
-    save(remote=info["sha"], remote_subject=info["subject"], remote_at=info["date"], checked_at=now())
-    if info["sha"] == c.get("installed") and not r["force"]:
+    save(remote=info["sha"], remote_subject=info["subject"], remote_at=info["date"], remote_version=info["version"], checked_at=now())
+    if not newer(info["sha"], c.get("installed")) and not r["force"]:
         save(phase="uptodate", ok=True, msg="نسخهٔ شما همین حالا به‌روز است.")
         return
     save(phase="checking", msg="بررسی فایل‌های نسخهٔ جدید…")
@@ -272,8 +288,10 @@ def do_apply(r, rollback_from=None):
         put_files(SRC)
         if NO_DOCKER:
             finish_ok(info["sha"], info["subject"]); save(phase="done", ok=True, msg="انجام شد."); return
-        compose("build", "web", "worker", "wa")
+        compose("pull", "--ignore-buildable", "--ignore-pull-failures", check=False)   # fresh caddy/postgres/... images
+        compose("build", "--pull", "web", "worker", "wa")
         save(phase="restarting", msg="راه‌اندازی مجدد سرویس‌ها…")
+        compose("up", "-d", "--remove-orphans")                       # recreates only services whose image or config changed
         names = ["web", "worker", "wa"] + (["caddy"] if digest(os.path.join(ROOT, "Caddyfile")) != caddy_before else [])
         compose("up", "-d", "--force-recreate", *names)
         save(phase="verifying", msg="بررسی سلامت پنل…")
@@ -302,6 +320,7 @@ def handle(r):
         c = put_cfg(token=r["token"])
     TOKEN = c.get("token") or ""
     save(id=r["id"], repo=c.get("repo", ""), branch=c.get("branch", "main"), has_token=bool(TOKEN), installed=c.get("installed", ""), installed_at=c.get("installed_at", ""), installed_subject=c.get("subject", ""),
+         installed_version=version(ROOT)[0],
          backups=backups(), log=[])
     if r["action"] == "config":
         save(phase="idle", ok=True, msg="تنظیمات ذخیره شد.")
@@ -313,9 +332,9 @@ def handle(r):
         if r["action"] == "check":
             save(phase="fetching", msg="بررسی نسخهٔ جدید…", ok=None)
             info = sync(c["repo"], c["branch"])
-            new = info["sha"] != c.get("installed")
-            save(remote=info["sha"], remote_subject=info["subject"], remote_at=info["date"], checked_at=now(), phase="idle", ok=True,
-                 msg="نسخهٔ جدید آماده است." if new else "نسخهٔ شما به‌روز است.", available=new)
+            new = newer(info["sha"], c.get("installed"))
+            save(remote=info["sha"], remote_subject=info["subject"], remote_at=info["date"], remote_version=info["version"], checked_at=now(), phase="idle", ok=True,
+                 msg=f"نسخهٔ {info['version'] or 'جدید'} آماده است." if new else "نسخهٔ شما به‌روز است.", available=new)
         elif r["action"] == "apply":
             do_apply(r)
         elif r["action"] == "rollback":

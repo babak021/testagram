@@ -94,7 +94,7 @@ class Backup(TestCase):
         one = json.loads(self.client.post("/settings/", {"act": "camp_export", "ids": [b.pk]}).content)
         self.assertEqual([c["name"] for c in one["campaigns"]], ["ب"])
         self.assertEqual(len(json.loads(self.client.post("/settings/", {"act": "camp_export"}).content)["campaigns"]), 2)
-        self.assertEqual(self.client.get("/settings/?tab=backup").status_code, 200)
+        self.assertEqual(self.client.get("/settings/?tab=general").status_code, 200)
 
     def test_big_file_refused(self):
         h = self.post(b"{" + b" " * (portable.MAX_BYTES + 1) + b"}").content.decode()
@@ -116,26 +116,28 @@ class UpdaterPanel(TestCase):
             p = os.path.join(self.tmp, "inbox", n); out.append((json.load(open(p)), oct(os.stat(p).st_mode & 0o777)))
         return out
 
-    def test_repo_validation_and_request_file(self):
-        for bad in ("http://github.com/a/b", "https://evil.com/a/b", "https://github.com/a/b;rm", "https://github.com/a", "git@github.com:a/b.git", "https://github.com/a/b/../c"):
-            self.client.post("/settings/?tab=update", {"act": "upd_save", "repo": bad, "branch": "main"})
-        self.assertEqual(self.reqs(), [])
-        self.client.post("/settings/?tab=update", {"act": "upd_save", "repo": "https://github.com/me/panel.git/", "branch": "main", "token": "ghp_abcdefghij1234"})
-        (r, mode), = self.reqs(); self.assertEqual((r["action"], r["repo"], r["branch"], mode), ("config", "https://github.com/me/panel", "main", "0o600"))
-        self.client.post("/settings/?tab=update", {"act": "upd_save", "repo": "https://github.com/me/panel", "branch": "a b"}); self.assertEqual(len(self.reqs()), 1)
-
-    def test_actions_need_saved_repo_and_never_overlap(self):
-        self.client.post("/settings/?tab=update", {"act": "upd_apply"}); self.assertEqual(self.reqs(), [])
+    def test_only_update_button_and_version_in_general_tab(self):
         json.dump({"repo": "https://github.com/me/panel", "phase": "idle"}, open(os.path.join(self.tmp, "state.json"), "w"))
-        self.client.post("/settings/?tab=update", {"act": "upd_check"}); self.assertEqual(self.reqs()[0][0]["action"], "check")
-        json.dump({"repo": "https://github.com/me/panel", "phase": "building"}, open(os.path.join(self.tmp, "state.json"), "w"))
-        self.client.post("/settings/?tab=update", {"act": "upd_apply"}); self.assertEqual(len(self.reqs()), 1)
+        h = self.client.get("/settings/?tab=general").content.decode()
+        self.assertIn('value="upd_apply"', h); self.assertIn("5.0.0.1", h); self.assertIn('value="camp_export"', h)
+        for gone in ('name="repo"', 'name="token"', "upd_check", "upd_rollback", "upd_save", "?tab=update", "?tab=backup"):
+            self.assertNotIn(gone, h, gone)
+        self.assertEqual(self.client.get("/settings/?tab=update")["Location"], "/settings/?tab=general")
 
-    def test_pages_render_and_state_never_leaks_token(self):
-        json.dump({"repo": "https://github.com/me/panel", "phase": "done", "has_token": True, "token": "SECRET123456", "log": ["x"], "installed": "a" * 40}, open(os.path.join(self.tmp, "state.json"), "w"))
-        h = self.client.get("/settings/?tab=update").content.decode(); self.assertNotIn("SECRET123456", h); self.assertIn("ذخیره شده", h)
+    def test_apply_needs_repo_never_overlaps_and_ignores_old_actions(self):
+        self.client.post("/settings/", {"act": "upd_apply"}); self.assertEqual(self.reqs(), [])
+        json.dump({"repo": "https://github.com/me/panel", "phase": "idle"}, open(os.path.join(self.tmp, "state.json"), "w"))
+        for act in ("upd_save", "upd_check", "upd_rollback"):
+            self.client.post("/settings/", {"act": act, "repo": "https://github.com/x/y"})
+        self.assertEqual(self.reqs(), [])
+        self.client.post("/settings/", {"act": "upd_apply"}); (r, mode), = self.reqs(); self.assertEqual((r["action"], mode), ("apply", "0o600"))
+        json.dump({"repo": "https://github.com/me/panel", "phase": "building"}, open(os.path.join(self.tmp, "state.json"), "w"))
+        self.client.post("/settings/", {"act": "upd_apply"}); self.assertEqual(len(self.reqs()), 1)
+
+    def test_state_never_leaks_token(self):
+        json.dump({"repo": "https://github.com/me/panel", "phase": "done", "has_token": True, "token": "SECRET123456", "log": ["x"]}, open(os.path.join(self.tmp, "state.json"), "w"))
+        self.assertNotIn("SECRET123456", self.client.get("/settings/?tab=general").content.decode())
         self.assertNotIn("SECRET123456", self.client.get("/settings/update/state/").content.decode())
-        shutil.rmtree(os.path.join(self.tmp, "inbox")); self.assertIn("install-updater.sh", self.client.get("/settings/?tab=update").content.decode())
         self.client.logout(); self.assertEqual(self.client.get("/settings/update/state/").status_code, 302)
 
 
@@ -150,7 +152,7 @@ class HostUpdater(SimpleTestCase):
         os.makedirs(self.upstream); os.makedirs(self.root)
         repo = "/app" if os.path.isfile("/app/deploy/update.py") else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.script = os.path.join(repo, "deploy", "update.py")
-        for rel, txt in {"manage.py": "v1", "docker-compose.yml": "x", "Dockerfile": "x", "requirements.txt": "x", "deploy/update.py": "x", "direct/settings.py": "x", "app.txt": "one"}.items():
+        for rel, txt in {"VERSION": "5.0.0.1", "manage.py": "v1", "docker-compose.yml": "x", "Dockerfile": "x", "requirements.txt": "x", "deploy/update.py": "x", "direct/settings.py": "x", "app.txt": "one"}.items():
             for base in (self.upstream,):
                 os.makedirs(os.path.dirname(os.path.join(base, rel)), exist_ok=True); open(os.path.join(base, rel), "w").write(txt)
         self.git = lambda *a, cwd=self.upstream: self.sh("git", "-c", "user.name=t", "-c", "user.email=t@t", *a, cwd=cwd)
@@ -177,7 +179,9 @@ class HostUpdater(SimpleTestCase):
         self.assertTrue(st["backups"]); self.assertEqual(st["installed"], self.git("rev-parse", "HEAD"))
         st = self.ask(action="apply", repo=repo, branch="main"); self.assertEqual(st["phase"], "uptodate")
         open(os.path.join(self.upstream, "app.txt"), "w").write("two"); self.git("commit", "-qam", "second")
-        st = self.ask(action="check", repo=repo, branch="main"); self.assertTrue(st["available"])
+        st = self.ask(action="check", repo=repo, branch="main"); self.assertFalse(st["available"])   # a commit without a VERSION bump is not a release
+        open(os.path.join(self.upstream, "VERSION"), "w").write("5.0.0.2"); self.git("commit", "-qam", "release")
+        st = self.ask(action="check", repo=repo, branch="main"); self.assertTrue(st["available"]); self.assertEqual(st["remote_version"], "5.0.0.2")
         st = self.ask(action="apply", repo=repo, branch="main"); self.assertEqual(st["phase"], "done", st)
         self.assertEqual(open(os.path.join(self.root, "app.txt")).read(), "two")
         st = self.ask(action="rollback"); self.assertEqual(st["phase"], "done")

@@ -49,9 +49,10 @@ class Studio(TestCase):
             self.assertNotIn("متصل", h.split('id="connBar"')[0] + h.split("</main>")[0].split('<div class="top">')[-1])
             self.assertNotIn("بعد از نصب", h)
             self.assertIn("disabled", h)
-        from core.models import Setting
-        Setting.put("studio_ai_combo", "x")
-        self.assertNotIn("فعال نمی‌باشد", self.client.get("/studio/images/").content.decode())
+        from core import studio_ai
+        with mock.patch.object(studio_ai, "caps", return_value={"edit": True, "image": True, "video": False}):
+            self.assertNotIn("فعال نمی‌باشد", self.client.get("/studio/images/").content.decode())
+            self.assertIn("فعال نمی‌باشد", self.client.get("/studio/videos/").content.decode())
 
     def test_schedule_list_has_edit_for_scheduled_only(self):
         h = self.client.get("/posts/?type=post").content.decode()

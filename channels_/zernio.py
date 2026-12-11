@@ -18,7 +18,7 @@ def call(method, path, base=V2, idem=None, key=None, **kw):
     from django.conf import settings
     key = key or settings.ZERNIO_API_KEY or Setting.get("zernio_key")
     if not key:
-        raise ZernioError("کلید API زرنیو تنظیم نشده است", "no_key")
+        raise ZernioError("سرویس اتصال پیکربندی نشده است", "no_key")
     h = {"Authorization": f"Bearer {key}"}
     if method != "GET":
         h["Idempotency-Key"] = idem or str(uuid.uuid4())

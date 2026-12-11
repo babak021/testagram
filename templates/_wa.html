@@ -1,5 +1,5 @@
 {% if wa.status == "open" %}
-  <div class="slot"><span class="dot ok"></span><span style="flex:1">متصل: <bdi class="ltr">{{ wa.me }}</bdi></span></div>
+  <div class="slot wa-on"><span class="dot ok"></span><span style="flex:1">متصل: <bdi class="ltr">{{ wa.me }}</bdi></span></div>
   {% for a in by.wa %}<form method="post" action="{% url 'account_remove' a.pk %}" style="margin-top:10px" onsubmit="return confirm('واتس‌اپ جدا شود؟')">{% csrf_token %}<button class="btn sm ghost danger">قطع اتصال</button></form>{% endfor %}
 {% elif wa.status == "qr" and wa.qr %}
   <div class="qr"><img src="{{ wa.qr }}" alt="کد QR اتصال واتس‌اپ"></div>

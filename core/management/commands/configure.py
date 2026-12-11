@@ -18,12 +18,14 @@ class Command(BaseCommand):
         p.add_argument("--ai-url", help="OpenAI-compatible base URL used for analytics reports, e.g. https://api.openai.com/v1")
         p.add_argument("--ai-model")
         p.add_argument("--ai-key", help="prefer env DIRECT_AI_KEY; omit for gateways that need no key")
+        p.add_argument("--studio-url", help="OpenAI-compatible base URL for the Studio model, e.g. http://host.docker.internal:20128/v1")
+        p.add_argument("--studio-model", help="model or combo name, e.g. Free; key from env DIRECT_STUDIO_KEY")
         p.add_argument("--tg-token", help="prefer env DIRECT_TG_TOKEN (bot token from @BotFather)")
         p.add_argument("--admin-user")
         p.add_argument("--admin-password", help="prefer env DIRECT_ADMIN_PASSWORD; a random one is printed when omitted")
 
     def handle(self, *a, zernio_key=None, webhook=False, ai_url=None, ai_model=None, ai_key=None, tg_token=None, 
-               admin_user=None, admin_password=None, **kw):
+               admin_user=None, admin_password=None, studio_url=None, studio_model=None, **kw):
         Behavior.load()
         ai_key = ai_key or os.environ.get("DIRECT_AI_KEY", "")
         tg_token = tg_token or os.environ.get("DIRECT_TG_TOKEN", "")
@@ -36,6 +38,17 @@ class Command(BaseCommand):
             if ai_key:
                 Setting.put("ins_ai_key", ai_key.strip(), secret=True)
             self.stdout.write("analytics model saved")
+        zernio_key = zernio_key or os.environ.get("DIRECT_ZERNIO_KEY", "").strip() or None
+        if studio_url or studio_model:
+            if not (studio_url and studio_model and studio_url.startswith(("http://", "https://"))):
+                raise CommandError("--studio-url (http/https) and --studio-model are both required")
+            Setting.put("studio_ai_url", studio_url.strip())
+            Setting.put("studio_ai_model", studio_model.strip())
+            if os.environ.get("DIRECT_STUDIO_KEY"):
+                Setting.put("studio_ai_key", os.environ["DIRECT_STUDIO_KEY"].strip(), secret=True)
+            from django.core.cache import cache
+            cache.delete("studio_caps")
+            self.stdout.write("studio model saved")
         if zernio_key or webhook:
             key = zernio_key or settings.ZERNIO_API_KEY or Setting.get("zernio_key")
             if not key:

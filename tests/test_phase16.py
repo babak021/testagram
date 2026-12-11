@@ -45,7 +45,7 @@ class Connect(TestCase):
         self.assertEqual(Account.objects.count(), 0)
 
     def test_denied_missing_and_unreachable_show_a_clear_page(self):
-        for q, txt in (("?error=access_denied", "لغو یا رد"), ("?connected=instagram", "پاسخی از زرنیو نیامد")):
+        for q, txt in (("?error=access_denied", "لغو یا رد"), ("?connected=instagram", "پاسخی از اینستاگرام نیامد")):
             back, _ = self.start()
             self.assertContains(self.client.get(back.replace("https://panel.test", "") + q), txt)
         back, _ = self.start()
