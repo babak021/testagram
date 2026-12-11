@@ -79,6 +79,7 @@ M d_secrets    "Secrets are stored only in %s/.env (root, mode 600). Back it up 
 M d_next       "Next steps:  Settings → Connections: connect Instagram (Zernio), scan the WhatsApp QR, add the Telegram bot."  "گام بعد: تنظیمات ← اتصال‌ها: اینستاگرام (زرنیو) را وصل کنید، QR واتس‌اپ را اسکن کنید، ربات تلگرام را اضافه کنید."
 M d_cmds       "Useful commands"                                                      "دستورهای کاربردی"
 M c_status     "status      show containers and the panel address"                    "status      وضعیت سرویس‌ها و آدرس پنل"
+M c_health     "health      read-only health report (containers, channels, queue, errors)"        "health      گزارش سلامت فقط‌خواندنی (سرویس‌ها، کانال‌ها، صف، خطاها)"
 M c_logs       "logs [svc]  follow the logs (web, worker, wa, db, caddy)"              "logs [svc]  مشاهدهٔ زندهٔ لاگ (web، worker، wa، db، caddy)"
 M c_update     "update      update from GitHub (backup + health check + auto rollback)"  "update      به‌روزرسانی از GitHub (پشتیبان + بررسی سلامت + بازگشت خودکار)"
 M c_backup     "backup      save database, media, WhatsApp session and keys to one file"  "backup      ذخیرهٔ دیتابیس، رسانه، نشست واتس‌اپ و کلیدها در یک فایل"

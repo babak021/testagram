@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# direct-panel — manage this installation:  status | logs | update | backup | restore | uninstall
+# direct-panel — manage this installation:  status | health | logs | update | backup | restore | uninstall
 # Works from anywhere:  direct-panel <command>   (installed as a symlink to this file by deploy/install.sh)
 set -Eeuo pipefail
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -31,6 +31,34 @@ cmd_status() {
   local v; v=$(python3 -c "import json;print(json.load(open('.update/cfg.json')).get('installed','')[:10])" 2>/dev/null || true)
   printf '%s: %s\n\n' "$(t st_ver)" "${v:-$(git rev-parse --short HEAD 2>/dev/null || echo ?)}"
   dc ps
+}
+
+cmd_health() {  # read-only: prints the health report an operator (human or AI) needs. Changes nothing, prints no secrets.
+  local url bad=0 code; url=$(envv PUBLIC_URL)
+  echo "== containers"; dc ps --format '{{.Service}}: {{.Status}}'
+  local up; up=$(dc ps --status running --format '{{.Service}}')
+  for s in db web worker wa caddy; do case $'\n'$up$'\n' in *$'\n'$s$'\n'*) ;; *) echo "DOWN: $s"; bad=1;; esac; done
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' "$url/login/" 2>/dev/null || true); echo "== login page: ${code:-000} (expect 200)"; [ "$code" = 200 ] || bad=1
+  echo "== accounts, queue, sending"
+  dc exec -T web python manage.py shell -c "
+from channels_ import whatsapp
+from channels_.models import Account
+from jobs.models import Job
+from automation.models import Outbound
+from core.models import Behavior
+print('whatsapp:', (whatsapp.status() or {}).get('status'))
+for a in Account.objects.order_by('kind', 'id'): print(a.kind + ':', 'connected' if a.active else 'DOWN (needs reconnect)', '-', a.username or '?')
+if not Account.objects.exists(): print('no account connected yet')
+print('jobs:', {s: Job.objects.filter(status=s).count() for s in ('queued', 'failed')})
+print('outbound:', {s: Outbound.objects.filter(status=s).count() for s in ('pending', 'held', 'sent', 'failed', 'expired')})
+print('bot paused:', Behavior.load().paused)
+for j in Job.objects.filter(status='failed').order_by('-id')[:3]: print('FAILED JOB', j.kind, ((j.error or '').strip().splitlines() or [''])[-1][:160])
+for o in Outbound.objects.filter(status='failed').order_by('-id')[:3]: print('FAILED SEND', o.contact.account.kind, (o.error or '')[:160])
+" 2>&1 | tail -20 || bad=1
+  echo "== log errors (last 10 min)"
+  local n; n=$(dc logs --since 10m web worker wa caddy 2>&1 | grep -ciE 'traceback|error' || true); echo "$n lines"; [ "${n:-0}" = 0 ] || { dc logs --since 10m web worker wa caddy 2>&1 | grep -iE 'traceback|error' | tail -3 | cut -c1-220; }
+  echo "== disk / memory"; df -h / | tail -1 | awk '{print "disk used " $5 ", free " $4}'; free -m | awk 'NR==2{print "ram free " $7 " MB of " $2 " MB"}'
+  return $bad
 }
 
 cmd_logs() { dc logs -f --tail=100 "$@"; }
@@ -155,11 +183,12 @@ set -- "${_a[@]}"
 case ${1:-help} in
   status) shift; cmd_status;;
   logs) shift; cmd_logs "$@";;
+  health) shift; cmd_health;;
   update) shift; cmd_update "$@";;
   backup) shift; cmd_backup "$@";;
   restore) shift; cmd_restore "$@";;
   uninstall|remove) shift; cmd_uninstall "$@";;
-  help|-h|--help) say usage; for k in c_status c_logs c_update c_backup c_restore c_uninstall; do printf '  %s\n' "$(t "$k")"; done
+  help|-h|--help) say usage; for k in c_status c_health c_logs c_update c_backup c_restore c_uninstall; do printf '  %s\n' "$(t "$k")"; done
     printf '\n  update --check | --force | --rollback      restore FILE --yes      uninstall [--purge] [--yes]\n';;
   *) die need_arg "$1";;
 esac
