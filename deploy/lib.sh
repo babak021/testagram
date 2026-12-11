@@ -50,7 +50,7 @@ M e_key        "That does not look like a key (no spaces, at least 10 characters
 M pw_rules     "8+ characters, ASCII only, upper + lower case, a digit and a symbol"  "حداقل ۸ کاراکتر انگلیسی، حرف بزرگ و کوچک، عدد و نماد"
 M dns_warn     "%s points to %s but this server is %s. HTTPS will not work until the DNS record is fixed."  "%s به %s اشاره می‌کند ولی آی‌پی این سرور %s است. تا اصلاح DNS، HTTPS کار نمی‌کند."
 M dns_none     "%s does not resolve yet. Create an A record to this server's IP, otherwise HTTPS cannot be issued."  "%s هنوز resolve نمی‌شود. یک رکورد A به آی‌پی این سرور بسازید وگرنه گواهی HTTPS صادر نمی‌شود."
-M domain_ports "A domain needs ports 80 and 443 (certificate issuing). Using the defaults."  "دامنه به پورت‌های ۸۰ و ۴۴۳ نیاز دارد (صدور گواهی). پیش‌فرض‌ها استفاده می‌شود."
+M domain_ports "A domain needs port 80 for its certificate check. Using 80 for HTTP (HTTPS can stay on your port)."  "دامنه برای صدور گواهی به پورت ۸۰ نیاز دارد. پورت HTTP روی ۸۰ می‌ماند (HTTPS روی پورت دلخواه شما می‌تواند باشد)."
 M env_write    "Writing the configuration (/.env, permissions 600)…"                  "نوشتن تنظیمات (.env با دسترسی ۶۰۰)…"
 M building     "Building and starting the panel — the first run takes 5-10 minutes…"  "ساخت و راه‌اندازی پنل — بار اول ۵ تا ۱۰ دقیقه طول می‌کشد…"
 M waiting      "Waiting for the panel to answer…"                                     "منتظر پاسخ پنل…"

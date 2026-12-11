@@ -346,7 +346,7 @@ case $MODE in
     v_port "$HTTP_PORT" && v_port "$HTTPS_PORT" || exit 1
     check_net
     collect
-    if ! is_ip "$DOMAIN" && { [ "$HTTP_PORT" != 80 ] || [ "$HTTPS_PORT" != 443 ]; }; then warn domain_ports; HTTP_PORT=80; HTTPS_PORT=443; fi
+    if ! is_ip "$DOMAIN" && [ "$HTTP_PORT" != 80 ]; then warn domain_ports; HTTP_PORT=80; fi   # the certificate check (HTTP-01) needs port 80; HTTPS may sit on any port
     for p in $HTTP_PORT $HTTPS_PORT; do port_busy "$p" && die port_busy "$p"; done
     dns_check;;
 esac
