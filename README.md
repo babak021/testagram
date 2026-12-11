@@ -58,7 +58,7 @@ Instagram goes through Zernio, so **no Meta/Facebook developer app or key is nee
 bash <(curl -fsSL https://raw.githubusercontent.com/babak021/testagram/main/install.sh) --repo https://github.com/babak021/testagram
 ```
 
-It asks, in English or Persian: domain, time zone, brand name, admin user and password, then the optional keys. Press Enter to skip an optional one.
+It asks, in English or Persian: domain, time zone, then the optional keys (press Enter to skip). It does **not** ask for an admin: when it finishes it prints a one-time link — open it and create your **super admin** (brand name, username, password, logo) on the first screen.
 
 Non-interactive (automation):
 
@@ -79,7 +79,7 @@ bash <(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" https://raw.githubuse
 The token is used for the download and for later updates; it is never written into `.git/config`.
 Run `deploy/install.sh --help` for every option (`--http-port`, `--https-port`, `--docker-mirror`, `--no-firewall`, `--no-updater`, `--force`).
 
-What the installer does, in order: checks OS/RAM/disk/network → installs git, rsync, openssl and **Docker** → asks the questions → writes `.env` (random secrets, mode 600) → builds and starts 5 containers (database, web, worker, WhatsApp, Caddy HTTPS) → waits until the panel answers → creates the admin and applies your keys → opens the firewall ports in `ufw` (only if it is active) → installs the updater and the `direct-panel` command. Running it again on an installed folder only repairs/starts services; it never overwrites your data or `.env`.
+What the installer does, in order: checks OS/RAM/disk/network → installs git, rsync, openssl and **Docker** → asks the questions → writes `.env` (random secrets, mode 600) → builds and starts 5 containers (database, web, worker, WhatsApp, Caddy HTTPS) → waits until the panel answers → applies your keys (the super admin is created by you in the browser, on the one-time setup link) → opens the firewall ports in `ufw` (only if it is active) → installs the updater and the `direct-panel` command. Running it again on an installed folder only repairs/starts services; it never overwrites your data or `.env`.
 
 Open `https://your-domain/` and sign in. Then **Settings → Connections**: connect Instagram, scan the WhatsApp QR, add the Telegram bot.
 
@@ -228,7 +228,7 @@ MIT, see [LICENSE](LICENSE).
 bash <(curl -fsSL https://raw.githubusercontent.com/babak021/testagram/main/install.sh) --repo https://github.com/babak021/testagram
 ```
 
-اسکریپت به فارسی یا انگلیسی می‌پرسد: دامنه، منطقهٔ زمانی، نام برند، نام کاربری و رمز مدیر، و بعد کلیدهای اختیاری. برای رد کردن یک مورد اختیاری Enter بزنید.
+اسکریپت به فارسی یا انگلیسی می‌پرسد: دامنه و منطقهٔ زمانی، و بعد کلیدهای اختیاری (برای رد کردن Enter بزنید). مدیر را **نمی‌پرسد**: در پایان یک لینک یک‌بارمصرف چاپ می‌کند؛ آن را باز کنید و «سوپرادمین» (نام برند، نام کاربری، رمز، لوگو) را همان‌جا بسازید.
 
 نصب بدون سؤال (برای اتوماسیون):
 
@@ -249,7 +249,7 @@ bash <(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" https://raw.githubuse
 توکن برای دانلود و به‌روزرسانی‌های بعدی استفاده می‌شود و در `.git/config` نوشته نمی‌شود.
 همهٔ گزینه‌ها: `deploy/install.sh --help` (`--http-port`، `--https-port`، `--docker-mirror`، `--no-firewall`، `--no-updater`، `--force`).
 
-مراحل نصب‌کننده به ترتیب: بررسی سیستم‌عامل، رم، دیسک و اینترنت ← نصب git و rsync و openssl و **Docker** ← پرسیدن سؤال‌ها ← نوشتن `.env` (کلیدهای تصادفی، دسترسی ۶۰۰) ← ساخت و اجرای ۵ کانتینر (دیتابیس، وب، ورکر، واتس‌اپ، Caddy برای HTTPS) ← صبر تا پنل پاسخ بدهد ← ساخت مدیر و اعمال کلیدها ← باز کردن پورت‌ها در `ufw` (فقط اگر فعال باشد) ← نصب به‌روزرسانگر و دستور `direct-panel`. اجرای دوباره روی پوشهٔ نصب‌شده فقط سرویس‌ها را ترمیم و اجرا می‌کند و داده یا `.env` را بازنویسی نمی‌کند.
+مراحل نصب‌کننده به ترتیب: بررسی سیستم‌عامل، رم، دیسک و اینترنت ← نصب git و rsync و openssl و **Docker** ← پرسیدن سؤال‌ها ← نوشتن `.env` (کلیدهای تصادفی، دسترسی ۶۰۰) ← ساخت و اجرای ۵ کانتینر (دیتابیس، وب، ورکر، واتس‌اپ، Caddy برای HTTPS) ← صبر تا پنل پاسخ بدهد ← اعمال کلیدها (سوپرادمین را شما در مرورگر و با لینک راه‌اندازی می‌سازید) ← باز کردن پورت‌ها در `ufw` (فقط اگر فعال باشد) ← نصب به‌روزرسانگر و دستور `direct-panel`. اجرای دوباره روی پوشهٔ نصب‌شده فقط سرویس‌ها را ترمیم و اجرا می‌کند و داده یا `.env` را بازنویسی نمی‌کند.
 
 آدرس `https://دامنه-شما/` را باز کنید و وارد شوید. بعد **تنظیمات ← اتصال‌ها**: اینستاگرام را وصل کنید، QR واتس‌اپ را اسکن کنید و ربات تلگرام را اضافه کنید.
 

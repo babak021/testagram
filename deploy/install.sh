@@ -171,18 +171,13 @@ collect() {
   v_domain "${DOMAIN:-}" || exit 1
   ask TZ_NAME q_tz "$tzdef" 0 v_tz
   v_tz "$TZ_NAME" || exit 1
-  ask PAGE_NAME q_page "Direct" 0 v_name
-  ask ADMIN_USER q_admin "admin" 0 v_user
-  v_user "$ADMIN_USER" || exit 1
-  if [ -z "$ADMIN_PASS" ]; then
-    if [ "$INTERACTIVE" = 1 ]; then
-      while :; do
-        ask ADMIN_PASS q_pass "" 1 v_pass
-        _p2=; ask _p2 q_pass2 "" 1
-        [ "$ADMIN_PASS" = "$_p2" ] && break; warn e_mismatch; ADMIN_PASS=
-      done
-    else ADMIN_PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-14)aA1!"; GENERATED_PASS=1; fi
-  else v_pass "$ADMIN_PASS" || exit 1; fi
+  # no admin questions: the first visit to the panel opens the super-admin setup page (/setup/).
+  # Unattended installs may still pre-create it with --admin-user and DIRECT_ADMIN_PASSWORD.
+  if [ -n "$ADMIN_USER" ]; then
+    v_user "$ADMIN_USER" || exit 1
+    [ -n "$ADMIN_PASS" ] && { v_pass "$ADMIN_PASS" || exit 1; }
+    [ -n "$ADMIN_PASS" ] || { ADMIN_PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-14)aA1!"; GENERATED_PASS=1; }
+  fi
   dim h_zernio; ask ZERNIO_KEY q_zernio "" 1 v_opt_key
   dim h_ai;     ask AI_URL q_ai_url "" 0 v_opt_url
   if [ -n "$AI_URL" ]; then ask AI_MODEL q_ai_model "" 0 v_name; ask AI_KEY q_ai_key "" 1; fi
@@ -230,7 +225,7 @@ compose_up() {
 wait_web() {
   step waiting
   local i code
-  for i in $(seq 1 100); do
+  for _ in $(seq 1 100); do
     code=$(docker compose exec -T web python -c "
 import urllib.request as u, urllib.error as e
 try: print(u.urlopen('http://127.0.0.1:8000/login/', timeout=4).status)
@@ -254,7 +249,7 @@ cfg_run() {
 
 configure_panel() {
   local public=1; is_ip "$DOMAIN" && public=0
-  cfg_run adm_made adm_fail --admin-user "$ADMIN_USER" --admin-password "" --page-name "$PAGE_NAME" || ADMIN_USER=
+  if [ -n "$ADMIN_USER" ]; then cfg_run adm_made adm_fail --admin-user "$ADMIN_USER" --admin-password "" --page-name "$PAGE_NAME" || ADMIN_USER=; fi
   if [ -n "$AI_URL" ] && [ -n "$AI_MODEL" ]; then cfg_run ai_ok cfg_fail --ai-url "$AI_URL" --ai-model "$AI_MODEL" || true; fi
   if [ -n "$ZERNIO_KEY" ]; then
     if [ "$public" = 1 ]; then cfg_run zer_ok zer_fail --zernio-key "$ZERNIO_KEY" --webhook || true
@@ -321,7 +316,7 @@ dns_check() {
 summary() {
   local url; url=$(envv PUBLIC_URL)
   printf '\n%s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$C_G" "$C_0"
-  printf '%s %s%s\n\n' "$C_G$C_B" "$(t done)" "$C_0"
+  printf '%s %s%s\n\n' "$C_G$C_B" "$(t finished)" "$C_0"
   printf '  %-30s %s\n' "$(t d_open):" "$url/"
   if [ -n "$ADMIN_USER" ]; then
     printf '  %-30s %s\n' "$(t d_admin):" "$ADMIN_USER"
@@ -336,33 +331,36 @@ summary() {
 # ------------------------------------------------------------------ main
 PROJECT=$(slug); [ -n "$PROJECT" ] || PROJECT=direct
 install_pkgs
-REPAIR=0; [ -f .env ] && REPAIR=1
-if [ "$REPAIR" = 1 ]; then
-  say existing "$ROOT"
+# MODE: fresh (no .env) | resume (.env written but the install never finished: no .install-meta) | repair (finished install)
+MODE=fresh
+if [ -f .env ]; then if [ -f .install-meta ]; then MODE=repair; else MODE=resume; fi; fi
+if [ "$MODE" != fresh ]; then
   HTTP_PORT=$(envv HOST_HTTP_PORT); HTTP_PORT=${HTTP_PORT:-80}; HTTPS_PORT=$(envv HOST_HTTPS_PORT); HTTPS_PORT=${HTTPS_PORT:-443}
-  DOMAIN=$(envv DEFAULT_SNI); ADMIN_USER=; PROJECT=$(envv COMPOSE_PROJECT_NAME); PROJECT=${PROJECT:-$(slug)}
+  DOMAIN=$(envv DEFAULT_SNI); TZ_NAME=$(envv TIME_ZONE); PROJECT=$(envv COMPOSE_PROJECT_NAME); PROJECT=${PROJECT:-$(slug)}
   FW_ADDED=; [ -f .install-meta ] && FW_ADDED=$(grep -m1 '^FW_ADDED=' .install-meta | cut -d'"' -f2)
-else
-  HTTP_PORT=${HTTP_PORT:-80}; HTTPS_PORT=${HTTPS_PORT:-443}
-  v_port "$HTTP_PORT" && v_port "$HTTPS_PORT" || exit 1
-  check_net
-  collect
-  if ! is_ip "$DOMAIN" && { [ "$HTTP_PORT" != 80 ] || [ "$HTTPS_PORT" != 443 ]; }; then warn domain_ports; HTTP_PORT=80; HTTPS_PORT=443; fi
-  for p in $HTTP_PORT $HTTPS_PORT; do port_busy "$p" && die port_busy "$p"; done
-  dns_check
 fi
+case $MODE in
+  repair) say existing "$ROOT"; ADMIN_USER=;;
+  resume) say resuming; check_net; collect;;
+  fresh)
+    HTTP_PORT=${HTTP_PORT:-80}; HTTPS_PORT=${HTTPS_PORT:-443}
+    v_port "$HTTP_PORT" && v_port "$HTTPS_PORT" || exit 1
+    check_net
+    collect
+    if ! is_ip "$DOMAIN" && { [ "$HTTP_PORT" != 80 ] || [ "$HTTPS_PORT" != 443 ]; }; then warn domain_ports; HTTP_PORT=80; HTTPS_PORT=443; fi
+    for p in $HTTP_PORT $HTTPS_PORT; do port_busy "$p" && die port_busy "$p"; done
+    dns_check;;
+esac
 ensure_docker
-[ "$REPAIR" = 1 ] || write_env
+[ "$MODE" != fresh ] || write_env
 bash "$ROOT/deploy/install-updater.sh" >/dev/null 2>&1 || mkdir -p "$ROOT/.update/ipc/inbox"   # the compose mount needs the folder even without systemd
-compose_up || { say unhealthy; docker compose logs --tail=30 web worker 2>&1 || true; exit 1; }
+compose_up || { printf '\n'; die build_fail; }
 wait_web || { say unhealthy; docker compose logs --tail=40 web 2>&1 || true; exit 1; }
 ok healthy
-[ "$REPAIR" = 1 ] || configure_panel
-[ "$REPAIR" = 1 ] || setup_firewall
-[ "$REPAIR" = 1 ] || setup_updater
+if [ "$MODE" != repair ]; then configure_panel; setup_firewall; setup_updater; fi
 chmod +x "$ROOT/deploy/panel.sh"
 cur=$(readlink -f /usr/local/bin/direct-panel 2>/dev/null || true)
 if [ -z "$cur" ] || [ ! -e "$cur" ] || [ "$cur" = "$ROOT/deploy/panel.sh" ]; then ln -sf "$ROOT/deploy/panel.sh" /usr/local/bin/direct-panel; ok cli_ok
 else warn cli_other "$(dirname "$(dirname "$cur")")" "$ROOT"; fi
-[ "$REPAIR" = 1 ] || write_meta
+[ "$MODE" = repair ] || write_meta
 summary
