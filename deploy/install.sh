@@ -18,7 +18,6 @@ Direct panel installer / نصب‌کنندهٔ پنل دایرکت
   --lang en|fa            installer language / زبان نصب‌کننده
   --domain HOST           panel domain (HTTPS certificate is issued automatically) or this server's IP
   --tz ZONE               time zone, e.g. Asia/Tehran
-  --page-name NAME        brand name shown in the panel
   --admin-user NAME       admin username          (password: env DIRECT_ADMIN_PASSWORD, or typed when asked)
   --zernio-key KEY        Zernio API key (Instagram)   (or env DIRECT_ZERNIO_KEY)
   --ai-url URL --ai-model NAME   OpenAI-compatible model for analytics/AI replies (key: env DIRECT_AI_KEY)
@@ -37,7 +36,7 @@ EOF
 }
 
 # ------------------------------------------------------------------ options
-DOMAIN=${DIRECT_DOMAIN:-}; TZ_NAME=${DIRECT_TZ:-}; PAGE_NAME=${DIRECT_PAGE_NAME:-}; ADMIN_USER=${DIRECT_ADMIN_USER:-}
+DOMAIN=${DIRECT_DOMAIN:-}; TZ_NAME=${DIRECT_TZ:-}; ADMIN_USER=${DIRECT_ADMIN_USER:-}
 ADMIN_PASS=${DIRECT_ADMIN_PASSWORD:-}; ZERNIO_KEY=${DIRECT_ZERNIO_KEY:-}; AI_URL=${DIRECT_AI_URL:-}; AI_MODEL=${DIRECT_AI_MODEL:-}
 AI_KEY=${DIRECT_AI_KEY:-}; TG_TOKEN=${DIRECT_TG_TOKEN:-}; GH_TOKEN=${GITHUB_TOKEN:-}; HTTP_PORT=${DIRECT_HTTP_PORT:-}; HTTPS_PORT=${DIRECT_HTTPS_PORT:-}
 MIRROR=${DIRECT_DOCKER_MIRROR:-}; NO_UPDATER=0; NO_FIREWALL=0; ASSUME_YES=0; FORCE=0; LANG_UI=${DIRECT_LANG:-}
@@ -50,7 +49,7 @@ while [ $# -gt 0 ]; do
   opt=$1; need() { [ $# -ge 2 ] || { echo "missing value for $opt" >&2; exit 2; }; }
   case $opt in
     --lang) need "$@"; LANG_UI=$2; shift;;            --domain) need "$@"; DOMAIN=$2; shift;;
-    --tz) need "$@"; TZ_NAME=$2; shift;;              --page-name) need "$@"; PAGE_NAME=$2; shift;;
+    --tz) need "$@"; TZ_NAME=$2; shift;;
     --admin-user) need "$@"; ADMIN_USER=$2; shift;;   --admin-password) need "$@"; ADMIN_PASS=$2; shift;;
     --zernio-key) need "$@"; ZERNIO_KEY=$2; shift;;   --ai-url) need "$@"; AI_URL=$2; shift;;
     --ai-model) need "$@"; AI_MODEL=$2; shift;;       --ai-key) need "$@"; AI_KEY=$2; shift;;
@@ -249,7 +248,7 @@ cfg_run() {
 
 configure_panel() {
   local public=1; is_ip "$DOMAIN" && public=0
-  if [ -n "$ADMIN_USER" ]; then cfg_run adm_made adm_fail --admin-user "$ADMIN_USER" --admin-password "" --page-name "$PAGE_NAME" || ADMIN_USER=; fi
+  if [ -n "$ADMIN_USER" ]; then cfg_run adm_made adm_fail --admin-user "$ADMIN_USER" --admin-password "" || ADMIN_USER=; fi
   if [ -n "$AI_URL" ] && [ -n "$AI_MODEL" ]; then cfg_run ai_ok cfg_fail --ai-url "$AI_URL" --ai-model "$AI_MODEL" || true; fi
   if [ -n "$ZERNIO_KEY" ]; then
     if [ "$public" = 1 ]; then cfg_run zer_ok zer_fail --zernio-key "$ZERNIO_KEY" --webhook || true

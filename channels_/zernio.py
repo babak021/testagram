@@ -177,9 +177,16 @@ def reconcile(max_age=60):
     from django.core.cache import cache
     got = cache.get("zernio_conn")
     if got is None:
-        got = {a["id"]: (a.get("status") or "connected") != "disconnected" and (a.get("platformStatus") or "active") == "active"
-               for a in accounts() if a.get("platform") == "instagram" and a.get("id")}
+        rows = [a for a in accounts() if a.get("platform") == "instagram" and a.get("id")]
+        got = {a["id"]: (a.get("status") or "connected") != "disconnected" and (a.get("platformStatus") or "active") == "active" for a in rows}
         cache.set("zernio_conn", got, max_age)
+        from channels_.models import Account
+        for a in rows:  # the panel is named after the page: a rename or new picture on Instagram follows within a minute
+            name, pic = a.get("username") or "", a.get("profilePicture") or ""
+            if name:
+                Account.objects.filter(kind="ig", external_id=a["id"]).exclude(username=name).update(username=name)
+            if pic.startswith("https://") and len(pic) <= 500:
+                Account.objects.filter(kind="ig", external_id=a["id"]).exclude(avatar=pic).update(avatar=pic)
     from channels_.models import Account
     for ext, ok in got.items():
         Account.objects.filter(kind="ig", external_id=ext).exclude(active=ok).update(active=ok)

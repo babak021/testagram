@@ -66,7 +66,7 @@ Non-interactive (automation):
 export DIRECT_ADMIN_PASSWORD='Str0ng#Pass'  DIRECT_ZERNIO_KEY='…'  DIRECT_TG_TOKEN='…'
 bash <(curl -fsSL https://raw.githubusercontent.com/babak021/testagram/main/install.sh) \
   --repo https://github.com/babak021/testagram --lang en --domain panel.example.com \
-  --tz Europe/Berlin --page-name "My Brand" --admin-user admin --yes
+  --tz Europe/Berlin --admin-user admin --yes
 ```
 
 Private repository: the one-liner cannot download a private script anonymously, so pass a read-only token (Contents: Read):
@@ -236,7 +236,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/babak021/testagram/main/inst
 export DIRECT_ADMIN_PASSWORD='Str0ng#Pass'  DIRECT_ZERNIO_KEY='…'  DIRECT_TG_TOKEN='…'
 bash <(curl -fsSL https://raw.githubusercontent.com/babak021/testagram/main/install.sh) \
   --repo https://github.com/babak021/testagram --lang fa --domain panel.example.com \
-  --tz Asia/Tehran --page-name "نام برند" --admin-user admin --yes
+  --tz Asia/Tehran --admin-user admin --yes
 ```
 
 مخزن خصوصی: اسکریپت تک‌خطی بدون توکن نمی‌تواند فایل خصوصی را بگیرد؛ توکن فقط‌خواندنی (Contents: Read) بدهید:

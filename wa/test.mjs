@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert'
 process.env.NODE_ENV = 'test'
 process.env.WA_SECRET = 's3cret'
-const { server, wanted, statusOf, itemOf, chatJid, wantedJid } = await import('./index.js')
+const { server, wanted, statusOf, itemOf, chatJid, wantedJid, retryDelay, makeOutbox } = await import('./index.js')
 
 test('rejects requests without secret', async () => {
   await new Promise(r => server.listen(0, r))
@@ -46,4 +46,25 @@ test('status ticks and LID chats', () => {
   assert.equal(statusOf('READ'), 3)
   assert.equal(chatJid({ key: { remoteJid: '9@lid', remoteJidAlt: '98912@s.whatsapp.net' } }), '98912@s.whatsapp.net')
   assert.equal(chatJid({ key: { remoteJid: '9@lid' } }), '9@lid')
+})
+
+test('reconnect backs off, caps at 5 minutes, restarts at once after pairing', () => {
+  const mid = () => 0.5
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 20].map(n => retryDelay(428, n, mid)), [3000, 6000, 12000, 24000, 48000, 96000, 192000, 300000, 300000, 300000])
+  assert.equal(retryDelay(515, 9, mid), 500)
+  assert.ok(retryDelay(428, 0, () => 0) >= 2400 && retryDelay(428, 0, () => 0.999) <= 3600)
+})
+
+test('outbox keeps order and retries until the panel is back', async () => {
+  const got = []; let up = false
+  const ob = makeOutbox(async b => { if (!up) return false; got.push(b); return true })
+  await ob.push(1); await ob.push(2); await ob.push(3)
+  assert.equal(ob.size(), 3); assert.deepEqual(got, [])
+  up = true; await ob.run()
+  assert.deepEqual(got, [1, 2, 3]); assert.equal(ob.size(), 0)
+})
+test('outbox is bounded', async () => {
+  const ob = makeOutbox(async () => false, 3)
+  for (let i = 0; i < 10; i++) await ob.push(i)
+  assert.equal(ob.size(), 3)
 })

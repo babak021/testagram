@@ -24,7 +24,7 @@ _FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
 def key_of(when, text):
     norm = re.sub(r"\s+", " ", text).strip()
-    return hashlib.sha1(f"{when}|{norm}".encode()).hexdigest()[:40]
+    return hashlib.sha1(f"{when}|{norm}".encode(), usedforsecurity=False).hexdigest()[:40]
 
 
 def ensure_seed():

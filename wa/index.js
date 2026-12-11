@@ -11,16 +11,42 @@ const AUTH = '/data/auth'
 const log = pino({ level: 'warn' })
 const state = { status: 'connecting', qr: null, me: null }
 let sock = null
+let fails = 0
+let timer = null
 
-async function post (body, tries = 3) {
-  for (let i = 0; i < tries; i++) {
-    try {
-      const r = await fetch(HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WA-Secret': SECRET }, body: JSON.stringify(body) })
-      if (r.ok) return
-    } catch {}
-    await new Promise(res => setTimeout(res, 2000 * (i + 1)))
-  }
+// reconnect pacing: instant-ish after the normal post-pairing restart, otherwise 3 s, 6 s, 12 s … capped at 5 min, with jitter.
+// A tight retry loop is what gets an IP throttled by WhatsApp.
+export function retryDelay (code, n, rnd = Math.random) {
+  if (code === DisconnectReason.restartRequired) return 500
+  const base = Math.min(300000, 3000 * 2 ** Math.min(n, 7))
+  return Math.round(base * (0.8 + rnd() * 0.4))
 }
+function later (code) {
+  clearTimeout(timer)
+  const wait = retryDelay(code, fails)
+  if (code !== DisconnectReason.restartRequired) fails++
+  timer = setTimeout(start, wait)
+}
+
+// delivery to the panel: ordered queue, retried until the panel answers (deploys/restarts of `web` must not lose messages)
+export function makeOutbox (sendFn, max = 5000) {
+  const q = []
+  let busy = false
+  const run = async () => {
+    if (busy) return
+    busy = true
+    try { while (q.length) { if (!(await sendFn(q[0]))) break; q.shift() } } finally { busy = false }
+  }
+  return { push (b) { q.push(b); if (q.length > max) q.splice(0, q.length - max); return run() }, run, size: () => q.length }
+}
+const deliver = async body => {
+  try {
+    const r = await fetch(HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WA-Secret': SECRET }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) })
+    return r.ok || (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429)   // a rejected batch is dropped, never blocks the line
+  } catch { return false }
+}
+const outbox = makeOutbox(deliver)
+if (process.env.NODE_ENV !== 'test') setInterval(() => outbox.run(), 15000).unref()
 
 const num = v => (typeof v === 'number' ? v : (v && typeof v.toNumber === 'function' ? v.toNumber() : Number(v) || 0))
 const STATUS = { SERVER_ACK: 1, DELIVERY_ACK: 2, READ: 3, PLAYED: 3 }
@@ -75,10 +101,17 @@ export function itemOf (m, live = false) {
 }
 
 async function flush (items) {
-  for (let i = 0; i < items.length; i += 100) await post({ t: 'batch', items: items.slice(i, i + 100) }, 5)
+  for (let i = 0; i < items.length; i += 100) await outbox.push({ t: 'batch', items: items.slice(i, i + 100) })
 }
 
+let starting = false
 async function start () {
+  if (starting) return
+  starting = true
+  try { await open() } catch (e) { log.error({ err: String(e?.message || e) }, 'start failed'); state.status = 'connecting'; later(0) } finally { starting = false }
+}
+
+async function open () {
   if (sock) { try { sock.ev.removeAllListeners() ; sock.end(undefined) } catch {} }
   state.status = 'connecting'; state.qr = null
   const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH)
@@ -87,8 +120,8 @@ async function start () {
   sock = makeWASocket({ auth, logger: log, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: true, ...(version ? { version } : {}) })
   sock.ev.on('creds.update', saveCreds)
   sock.ev.on('connection.update', async u => {
-    if (u.qr) { state.status = 'qr'; state.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }) }
-    if (u.connection === 'open') { state.status = 'open'; state.qr = null; state.me = sock.user?.id || null }
+    if (u.qr) { fails = 0; state.status = 'qr'; state.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }) }
+    if (u.connection === 'open') { fails = 0; state.status = 'open'; state.qr = null; state.me = sock.user?.id || null }
     if (u.connection === 'close') {
       const code = u.lastDisconnect?.error?.output?.statusCode
       if (code === DisconnectReason.loggedOut) {
@@ -96,7 +129,7 @@ async function start () {
         state.me = null
       }
       state.status = 'connecting'
-      setTimeout(start, 3000)
+      later(code)
     }
   })
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
@@ -124,6 +157,7 @@ async function start () {
     for (const u of ups) {
       if (!wantedJid(u.key?.remoteJid)) continue
       if (u.key.fromMe && u.update?.status != null) items.push({ t: 'st', id: u.key.id, status: statusOf(u.update.status) })
+      if (u.update?.messageStubType === proto.WebMessageInfo.StubType.REVOKE) items.push({ t: 'del', id: u.key.id })
       const e = u.update?.message?.editedMessage?.message
       if (e) items.push({ t: 'edit', id: u.key.id, text: textOf({ message: e }) })
     }
@@ -157,10 +191,14 @@ export const server = http.createServer(async (req, res) => {
     }
     if (req.url === '/send') { const r = await sock.sendMessage(b.jid, { text: String(b.text || '') }); return send(200, { id: r?.key?.id }) }
     if (req.url === '/send-voice') { const r = await sock.sendMessage(b.jid, { audio: Buffer.from(String(b.b64 || ''), 'base64'), mimetype: 'audio/ogg; codecs=opus', ptt: true }); return send(200, { id: r?.key?.id }) }
-    if (req.url === '/reconnect') { try { await sock?.logout() } catch {} fs.rmSync(AUTH, { recursive: true, force: true }); state.me = null; setTimeout(start, 500); return send(200, {}) }
-    if (req.url === '/logout') { await sock?.logout().catch(() => {}); fs.rmSync(AUTH, { recursive: true, force: true }); state.status = 'connecting'; state.me = null; setTimeout(start, 1000); return send(200, {}) }
+    if (req.url === '/reconnect') { try { await sock?.logout() } catch {} fs.rmSync(AUTH, { recursive: true, force: true }); state.me = null; fails = 0; clearTimeout(timer); timer = setTimeout(start, 500); return send(200, {}) }
+    if (req.url === '/logout') { await sock?.logout().catch(() => {}); fs.rmSync(AUTH, { recursive: true, force: true }); state.status = 'connecting'; state.me = null; fails = 0; clearTimeout(timer); timer = setTimeout(start, 1000); return send(200, {}) }
     return send(404, {})
   } catch (e) { return send(500, { error: String(e?.message || e) }) }
 })
 
-if (process.env.NODE_ENV !== 'test') { server.listen(3000); start() }
+if (process.env.NODE_ENV !== 'test') {
+  process.on('unhandledRejection', e => log.error({ err: String(e?.message || e) }, 'unhandledRejection'))   // one bad packet must not kill the session
+  process.on('uncaughtException', e => log.error({ err: String(e?.message || e) }, 'uncaughtException'))
+  server.listen(3000); start()
+}

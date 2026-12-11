@@ -1,8 +1,7 @@
-"""First-run setup: admin user + page name + optional logo. Open only while no user exists,
+"""First-run setup: super admin only (username, password, repeat). The page name and logo come from the connected account. Open only while no user exists,
 and only with the SETUP_TOKEN from .env (prevents a stranger claiming a fresh install)."""
 import hmac
 import re
-import uuid
 from django import forms
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -45,15 +44,10 @@ class StrongPasswordValidator:
         return "حداقل ۸ کاراکتر انگلیسی با حرف بزرگ، حرف کوچک، عدد و کاراکتر خاص"
 
 
-LOGO_MAGIC = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
-
-
 class SetupForm(forms.Form):
-    page_name = forms.CharField(label="نام پیج", max_length=60)
     username = forms.CharField(label="نام کاربری", max_length=32)
     password = forms.CharField(label="رمز عبور", widget=forms.PasswordInput(render_value=True))
     password2 = forms.CharField(label="تکرار رمز عبور", widget=forms.PasswordInput(render_value=True))
-    logo = forms.FileField(label="لوگو (اختیاری)", required=False)
 
     def clean_username(self):
         u = self.cleaned_data["username"].strip()
@@ -67,22 +61,6 @@ class SetupForm(forms.Form):
         if p:
             raise ValidationError("، ".join(p))
         return pw
-
-    def clean_logo(self):
-        f = self.cleaned_data.get("logo")
-        if not f:
-            return None
-        if f.size > 2 * 1024 * 1024:
-            raise ValidationError("حداکثر حجم لوگو ۲ مگابایت است")
-        head = f.read(12)
-        f.seek(0)
-        ext = next((e for m, e in LOGO_MAGIC.items() if head.startswith(m)), None)
-        if ext == "webp" and head[8:12] != b"WEBP":
-            ext = None
-        if not ext:
-            raise ValidationError("فقط PNG، JPG یا WEBP")
-        f.ext = ext
-        return f
 
     def clean(self):
         d = super().clean()
@@ -123,15 +101,6 @@ def setup(request):
             with transaction.atomic():
                 Setting.objects.create(key="setup_done", value="1")  # PK: only one winner
                 User.objects.create_superuser(d["username"], "", d["password"])
-                Setting.put("page_name", d["page_name"].strip())
-                if d["logo"]:
-                    name = f"brand/{uuid.uuid4().hex}.{d['logo'].ext}"
-                    import os
-                    os.makedirs(f"{settings.MEDIA_ROOT}/brand", exist_ok=True)
-                    with open(f"{settings.MEDIA_ROOT}/{name}", "wb") as out:
-                        for ch in d["logo"].chunks():
-                            out.write(ch)
-                    Setting.put("logo", f"/media/{name}")
         except IntegrityError:
             raise Http404
         request.session.pop("setup_t", None)

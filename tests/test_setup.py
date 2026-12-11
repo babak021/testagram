@@ -41,23 +41,38 @@ class Setup(TestCase):
 
     def test_full_setup_then_login(self):
         self.client.get("/setup/?t=tok123")
-        r = self.client.post("/setup/", {"page_name": "فروشگاه سارا", "username": "sara_admin", "password": GOOD,
-                                          "password2": GOOD, "logo": SimpleUploadedFile("l.png", PNG, "image/png")})
+        r = self.client.post("/setup/", {"username": "sara_admin", "password": GOOD, "password2": GOOD})
         self.assertRedirects(r, "/login/", fetch_redirect_response=False)
         self.assertTrue(User.objects.get(username="sara_admin").is_superuser)
-        self.assertEqual(Setting.get("page_name"), "فروشگاه سارا")
-        self.assertTrue(Setting.get("logo").startswith("/media/brand/"))
+        self.assertFalse(Setting.get("page_name"))   # the name comes from the connected account, never from setup
         self.assertEqual(self.client.get("/setup/?t=tok123").status_code, 404)  # closed forever
+        from channels_.models import Account
+        Account.objects.create(kind="ig", external_id="1", username="sara.shop", avatar="https://x.test/a.jpg")
         page = self.client.get("/login/").content.decode()
-        self.assertIn("فروشگاه سارا", page)
+        self.assertIn("sara.shop", page); self.assertIn("https://x.test/a.jpg", page)
+        self.assertNotIn("phone", self.client.get("/login/").content.decode().lower().replace("telephone", ""))
 
     def test_rejects_bad_input(self):
         self.client.get("/setup/?t=tok123")
-        r = self.client.post("/setup/", {"page_name": "x", "username": "سارا", "password": "weak", "password2": "weak2",
-                                          "logo": SimpleUploadedFile("l.png", b"<script>", "image/png")})
+        r = self.client.post("/setup/", {"username": "سارا", "password": "weak", "password2": "weak2"})
         self.assertEqual(r.status_code, 200)
         f = r.context["f"]
         self.assertIn("username", f.errors)
         self.assertIn("password", f.errors)
-        self.assertIn("logo", f.errors)
+        self.assertEqual(set(f.fields), {"username", "password", "password2"})
         self.assertFalse(User.objects.exists())
+
+
+class PageNameFollowsAccount(TestCase):
+    def test_rename_and_new_picture_sync_from_zernio(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from channels_.models import Account
+        from channels_ import zernio
+        Account.objects.create(kind="ig", external_id="z1", username="old.name", avatar="")
+        cache.delete("zernio_conn")
+        with mock.patch("channels_.zernio.accounts", return_value=[{"id": "z1", "platform": "instagram", "username": "new.name", "profilePicture": "https://cdn.test/p.jpg"}]):
+            zernio.reconcile()
+        a = Account.objects.get(external_id="z1")
+        self.assertEqual((a.username, a.avatar), ("new.name", "https://cdn.test/p.jpg"))
+        cache.delete("zernio_conn")

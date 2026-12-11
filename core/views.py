@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.urls import reverse
@@ -21,6 +21,7 @@ from automation.models import Contact, Outbound, Rule
 from channels_ import telegram, whatsapp, zernio
 from channels_.models import LIMITS, Account
 from core.models import Behavior, Setting
+from core.security import to_int
 from publishing import service
 from publishing.models import ScheduledPost
 
@@ -280,7 +281,7 @@ def rules(request):
     t = t if t in CTYPES else "post"
     counts = {k: Rule.objects.filter(trigger__in=v[1]).count() for k, v in CTYPES.items()}
     rs = Rule.objects.select_related("account").filter(trigger__in=CTYPES[t][1])
-    return render(request, "rules.html", {"rules": rs, "saved": int(request.GET["saved"]) if request.GET.get("saved", "").isdigit() else 0, "has_accounts": Account.objects.exists(), "b": Behavior.load(),
+    return render(request, "rules.html", {"rules": rs, "saved": to_int(request.GET.get("saved"), 0), "has_accounts": Account.objects.exists(), "b": Behavior.load(),
                                           "tab": t, "tabs": [(k, v[0], counts[k]) for k, v in CTYPES.items()], "section": "campaigns"})
 
 
@@ -361,8 +362,8 @@ def rule_edit(request, pk=None):
     init = {"ctype": t, "trigger": CTYPES[t][1][0]} if not r and t in CTYPES else {}
     if not r and request.GET.get("media_id"):
         init.update(media_id=request.GET["media_id"][:64], ctype="post", trigger="comment")
-        if request.GET.get("account", "").isdigit():
-            init["account"] = int(request.GET["account"])
+        if to_int(request.GET.get("account")) is not None:
+            init["account"] = to_int(request.GET.get("account"))
     f = RuleForm(request.POST or None, request.FILES or None, instance=r, initial=init)
     if request.method == "POST" and f.is_valid():
         try:
@@ -620,9 +621,10 @@ def wa_status(request):
     st = whatsapp.status()
     if st.get("status") == "open" and st.get("me"):
         jid = st["me"]
+        num = jid.split("@")[0].split(":")[0]
         if not Account.objects.filter(kind="wa").exists():
-            Account.objects.create(kind="wa", external_id=jid, username=jid.split("@")[0].split(":")[0])
-        Account.objects.filter(kind="wa").update(active=True)
+            Account.objects.create(kind="wa", external_id=jid, username=num)
+        Account.objects.filter(kind="wa").update(active=True, external_id=jid, username=num)   # a re-paired phone number replaces the old label
     elif st.get("status") == "qr":
         try:
             st["qr"] = whatsapp.qr()
@@ -827,7 +829,7 @@ def post_new(request):
                         f.add_error(None, e)
                         paths = None
             if paths is not None and not f.errors:
-                sp = ScheduledPost.objects.create(cover=cover, thumb_ms=0 if cover else max(0, min(int(request.POST.get("thumb_s") or 0), 900)) * 1000,type=t, caption=f.cleaned_data["caption"], media=paths, due_at=f.cleaned_data["due_at"],
+                sp = ScheduledPost.objects.create(cover=cover, thumb_ms=0 if cover else max(0, min(to_int(request.POST.get("thumb_s"), 0), 900)) * 1000,type=t, caption=f.cleaned_data["caption"], media=paths, due_at=f.cleaned_data["due_at"],
                                                   trial=(tab == "trial"), graduation=f.cleaned_data["graduation"] if tab == "trial" else "")
                 sp.accounts.set(f.cleaned_data["accounts"])
                 try:
@@ -915,7 +917,7 @@ def post_edit(request, pk):
                 if new_cover:
                     sp.cover, sp.thumb_ms = new_cover, 0
                 elif request.POST.get("thumb_s") not in (None, ""):
-                    sp.cover, sp.thumb_ms = "", max(0, min(int(request.POST["thumb_s"]), 900)) * 1000
+                    sp.cover, sp.thumb_ms = "", max(0, min(to_int(request.POST.get("thumb_s"), 0), 900)) * 1000
             try:
                 if sp.zernio_post_id:
                     zernio.update_post(sp.zernio_post_id, **_zbody(sp))

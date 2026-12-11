@@ -19,11 +19,10 @@ class Command(BaseCommand):
         p.add_argument("--ai-model")
         p.add_argument("--ai-key", help="prefer env DIRECT_AI_KEY; omit for gateways that need no key")
         p.add_argument("--tg-token", help="prefer env DIRECT_TG_TOKEN (bot token from @BotFather)")
-        p.add_argument("--page-name")
         p.add_argument("--admin-user")
         p.add_argument("--admin-password", help="prefer env DIRECT_ADMIN_PASSWORD; a random one is printed when omitted")
 
-    def handle(self, *a, zernio_key=None, webhook=False, ai_url=None, ai_model=None, ai_key=None, tg_token=None, page_name=None,
+    def handle(self, *a, zernio_key=None, webhook=False, ai_url=None, ai_model=None, ai_key=None, tg_token=None, 
                admin_user=None, admin_password=None, **kw):
         Behavior.load()
         ai_key = ai_key or os.environ.get("DIRECT_AI_KEY", "")
@@ -75,8 +74,6 @@ class Command(BaseCommand):
             except Exception as e:  # noqa: BLE001 - reported to the installer, which keeps going
                 raise CommandError(f"telegram: {e}")
             self.stdout.write(f"telegram bot @{acc.username} connected")
-        if page_name:
-            Setting.put("page_name", page_name.strip()[:60])
         if admin_user:
             if not USERNAME_RE.match(admin_user):
                 raise CommandError("invalid username")

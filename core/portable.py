@@ -1,7 +1,6 @@
 """Campaign export / import (one JSON file). An imported file is untrusted input: every field is re-validated, nothing is executed."""
 import base64
 import binascii
-import datetime as dt
 import os
 import uuid
 from django.conf import settings

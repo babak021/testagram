@@ -10,7 +10,6 @@ from django.db.models import Count, Max, Min, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from automation.models import Contact, Inbound, Outbound, Run
-from channels_.models import Account
 from .models import Profile
 
 STAGES = Profile.STAGES
@@ -148,7 +147,6 @@ def stats(request):
     active = base.filter(last__gte=now - dt.timedelta(days=days)).count()
     got_phone = Contact.objects.exclude(phone="").count()
     got_mail = Profile.objects.exclude(email="").count()
-    mx = max(stage.values(), default=1)
     stage_rows = [{"k": k, "label": v, "n": stage[k], "col": STAGE_COL[k], "w": round(stage[k] * 100 / total) if total and stage[k] else 0, "pct": round(stage[k] * 100 / total) if total else 0} for k, v in STAGES]
     stops, acc = [], 0.0
     plat_rows = []

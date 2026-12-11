@@ -10,6 +10,7 @@ from django.utils import timezone
 from automation import engine
 from channels_ import whatsapp
 from automation.models import Contact, Inbound, Outbound
+from core.security import to_int
 from .models import ReadMark, WaMsg
 
 PLATFORMS = [("ig", "اینستاگرام"), ("wa", "واتس‌اپ"), ("tg", "تلگرام")]
@@ -226,7 +227,7 @@ def rows_part(request, p="wa", g="dm", wa_page=False):
     if wa_page:
         p, g = "wa", "dm"
     _check(p, g)
-    sel = int(request.GET["sel"]) if request.GET.get("sel", "").isdigit() else None
+    sel = to_int(request.GET.get("sel"))
     return render(request, "_ix_list.html", {"p": p, "g": g, "rows": _rows(p, g, request.GET.get("q", "").strip()[:60], request.GET.get("unread") == "1"), "sel": sel,
                                               "qs": request.GET.urlencode(), "u": _urls(p, g, wa_page)})
 

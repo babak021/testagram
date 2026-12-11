@@ -32,3 +32,20 @@ class ThrottledLogin(auth.LoginView):
     def form_valid(self, form):
         cache.delete_many(list(self._keys()))
         return super().form_valid(form)
+
+
+def to_int(v, default=None, hi=2_000_000_000):
+    """Safe int for ids taken from the URL: ASCII/Persian digits only, bounded so it cannot overflow a database integer."""
+    v = str(v or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    return int(v) if v.isascii() and v.isdigit() and int(v) <= hi else default
+
+
+class NullByteGuard:
+    """PostgreSQL text columns reject NUL (0x00); one in a search box or hand-made form would be a 500. Answer 400 instead."""
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if any("\x00" in v for src in (request.GET, request.POST) for vals in src.lists() for v in (vals[0], *vals[1])):
+            return HttpResponse("Bad request", status=400, content_type="text/plain")
+        return self.get_response(request)

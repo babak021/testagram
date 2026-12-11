@@ -57,10 +57,11 @@ def conn_state(live=False):
 
 
 def globals(request):
-    s = dict(Setting.objects.filter(key__in=("page_name", "logo", "billing_due"), secret=False).values_list("key", "value"))  # one query
+    s = dict(Setting.objects.filter(key="billing_due", secret=False).values_list("key", "value"))
+    from channels_.models import Account
+    page = next((a for k in ("ig", "tg", "wa") for a in Account.objects.filter(kind=k, active=True).order_by("id")[:1] if a.username), None)   # the connected page names the panel
     extra = {}
     if request.user.is_authenticated:
-        from channels_.models import Account
         now = timezone.now()
         items = list(Notice.objects.filter(read=False).exclude(expires__lt=now)[:20])
         due = s.get("billing_due")
@@ -73,4 +74,4 @@ def globals(request):
             items.insert(0, Notice(kind="billing", title=txt, body="برای ادامهٔ خدمات، پرداخت را انجام دهید.", created=now))
         extra = {"HEADER_CONN": conn_state(), "NOTICES": items, "NOTICE_N": len(items), "INBOX_UNREAD": _badge(_unread())}
     return {**extra, "ASSET_V": ASSET_V, "PUBLIC_URL": settings.PUBLIC_URL,
-            "PAGE_NAME": s.get("page_name") or "دایرکت", "LOGO": s.get("logo") or ""}
+            "PAGE_NAME": (page.username if page else "") or "دایرکت", "LOGO": (page.avatar if page and page.avatar.startswith("https://") else "")}

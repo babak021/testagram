@@ -110,8 +110,8 @@ open(".env", "w").write(s)
 PY
   fi
   dc up -d --force-recreate web worker wa >/dev/null
-  local code=0 i
-  for i in $(seq 1 60); do
+  local code=0
+  for _ in $(seq 1 60); do
     code=$(dc exec -T web python -c "import urllib.request as u,urllib.error as e
 try: print(u.urlopen('http://127.0.0.1:8000/login/',timeout=4).status)
 except e.HTTPError as x: print(x.code)
@@ -136,7 +136,7 @@ cmd_uninstall() {
     dim un_keep "$ROOT"
     confirm confirm_yes YES || exit 1
   fi
-  local ports; ports=$(meta FW_ADDED); local unit; unit=$(unit)
+  local ports; ports=$(meta FW_ADDED)
   bash "$ROOT/deploy/install-updater.sh" --remove 2>/dev/null || true
   if [ "$purge" = 1 ]; then dc down -v --rmi local --remove-orphans; else dc down --rmi local --remove-orphans; fi
   if [ -n "$ports" ] && command -v ufw >/dev/null; then for p in $ports; do ufw delete allow "$p/tcp" >/dev/null 2>&1 || true; done; fi
