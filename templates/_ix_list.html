@@ -1,0 +1,5 @@
+{% load ui %}{% for x in rows %}<a href="{{ u.chat }}{{ x.pk }}/{% if qs %}?{{ qs }}{% endif %}" class="ix-item{% if sel == x.pk %} on{% endif %}{% if x.unread %} unread{% endif %}">
+  <span class="av">{{ x.account|badge }}</span>
+  <div class="mid"><b><bdi>{{ x.label }}</bdi></b><small><bdi dir="auto">{{ x.txt|truncatechars:48|default:"—" }}</bdi></small></div>
+  <div class="end"><em>{{ x.last|rel }}</em>{% if x.unread %}<i class="dot-n" aria-label="خوانده‌نشده"></i>{% elif x.human %}<span class="tag warn">دستی</span>{% elif x.pend %}<span class="tag acc">{{ x.pend|fa }} در صف</span>{% endif %}</div>
+</a>{% empty %}<div class="empty">{% if q %}نتیجه‌ای پیدا نشد{% else %}هنوز پیامی نیامده{% endif %}</div>{% endfor %}

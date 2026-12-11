@@ -1,0 +1,19 @@
+{% load ui %}
+<div class="top"><div><h1>آنالیز اینستاگرام</h1></div>
+ <div class="acts">
+  {% if accs|length > 1 %}<form method="get" class="inl">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}<select name="account" onchange="this.form.submit()">{% for a in accs %}<option value="{{ a.pk }}" {% if a.pk == acc.pk %}selected{% endif %}>{{ a.username }}</option>{% endfor %}</select></form>{% endif %}
+  {% if acc %}<form method="post" action="{% url 'analytics_refresh' %}" class="inl">{% csrf_token %}<input type="hidden" name="account" value="{{ acc.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn sm">به‌روزرسانی از اینستاگرام</button></form>
+  <button type="button" class="btn sm pr" id="aiBtn" data-url="{% url 'analytics_ai' %}" data-acc="{{ acc.pk }}" data-days="{{ days }}" {% if ai_post %}data-post="{{ ai_post }}"{% endif %}>آنالیز و تحلیل</button>{% endif %}
+ </div></div>
+<nav class="seg tabs camp-sec" style="--sc:#0D9488" aria-label="بخش آنالیز">{% for k, l in tabs %}<a href="{% url 'analytics' %}?tab={{ k }}&days={{ days }}{% if acc %}&account={{ acc.pk }}{% endif %}" class="{% if tab == k %}on{% endif %}" {% if tab == k %}aria-current="page"{% endif %}><span>{{ l }}</span></a>{% endfor %}</nav>
+{% if acc %}<section class="g an-sec an-ai" id="aiBox" hidden aria-live="polite"><h3>تحلیل مدل</h3><div id="aiOut" class="an-ai-out"></div></section>
+<script>(function(){var b=document.getElementById('aiBtn');if(!b)return;var box=document.getElementById('aiBox'),out=document.getElementById('aiOut'),busy=false;
+function csrf(){var m=document.cookie.match(/csrftoken=([^;]+)/);return m?m[1]:''}
+function show(t,cls){box.hidden=false;out.className='an-ai-out '+(cls||'');out.textContent=t}
+b.onclick=function(){if(busy)return;busy=true;b.disabled=true;var t0=b.textContent;b.textContent='در حال تحلیل…';show('مدل در حال بررسی داده‌های پیج است؛ حدود ۳۰ تا ۶۰ ثانیه صبر کنید.','wait');
+ var fd=new FormData();fd.append('account',b.dataset.acc);fd.append('days',b.dataset.days);if(b.dataset.post)fd.append('post',b.dataset.post);
+ fetch(b.dataset.url,{method:'POST',body:fd,headers:{'X-CSRFToken':csrf()},credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){if(!j.id)throw 0;
+  var n=0;(function poll(){fetch(b.dataset.url+j.id+'/',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(s){
+   if(s.status==='done'){show(s.text);end()}else if(s.status==='failed'){show(s.error||'تحلیل ناموفق بود','bad');end()}else if(++n>90){show('تحلیل طول کشید؛ کمی بعد دوباره امتحان کنید','bad');end()}else setTimeout(poll,2000)}).catch(function(){show('ارتباط قطع شد','bad');end()})})()
+ }).catch(function(){show('شروع تحلیل ممکن نشد','bad');end()});
+ function end(){busy=false;b.disabled=false;b.textContent=t0}}})();</script>{% endif %}

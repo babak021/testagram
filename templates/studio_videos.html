@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}ویدیوساز{% endblock %}
+{% block content %}
+<div class="top"><div><h1>استودیو</h1></div></div>
+{% include "_studio_nav.html" %}
+{% if not connected %}<p class="g pad notice" role="status">فعال نمی‌باشد</p>{% endif %}
+<form class="g pad aiform" onsubmit="return false"><fieldset {% if not connected %}disabled{% endif %}>
+  <h3>ساخت ویدیو با هوش مصنوعی</h3>
+  <div class="field"><label for="pr">توضیح بنویسید</label><textarea id="pr" rows="5" maxlength="1000" placeholder="مثلاً: ویدیوی ۸ ثانیه‌ای از فنجان قهوه با بخار و نور گرم صبحگاهی" {% if not connected %}disabled{% endif %}></textarea></div>
+<div class="field"><label>نسبت</label><span class="seg" role="radiogroup" aria-label="نسبت"><label><input type="radio" name="ar" value="1:1" {% if not connected %}disabled{% endif %}><span>۱:۱</span></label><label><input type="radio" name="ar" value="4:5" checked {% if not connected %}disabled{% endif %}><span>۴:۵</span></label><label><input type="radio" name="ar" value="9:16" {% if not connected %}disabled{% endif %}><span>۹:۱۶</span></label></span></div><div class="field"><label for="du">مدت</label><select id="du" {% if not connected %}disabled{% endif %}><option>۵ ثانیه</option><option>۸ ثانیه</option><option>۱۰ ثانیه</option></select></div><div class="field"><label for="im">عکس شروع <small>(اختیاری)</small></label><input type="file" id="im" accept="image/*" {% if not connected %}disabled{% endif %}></div>
+  <button class="btn pr" {% if not connected %}disabled{% endif %}>ساخت</button>
+</fieldset></form>
+{% endblock %}

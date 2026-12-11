@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}اکانت‌ها{% endblock %}
+{% block content %}
+<div class="top"><div><h1>اکانت‌ها</h1></div></div>
+<div class="grid accs">
+  <div class="g pad acc">
+    <h3>اینستاگرام <span class="cnt">{{ by.ig|length|fa }} از {{ LIMITS.ig|fa }}</span></h3>
+    <p class="muted" style="font-size:13px">فقط اکانت حرفه‌ای (بیزنس یا کریتور)</p>
+    {% for a in by.ig %}
+      <div class="slot"><span class="dot {% if a.active %}ok{% else %}err{% endif %}"></span><bdi style="flex:1">{{ a.username|default:a.external_id }}</bdi>
+        <form method="post" action="{% url 'account_remove' a.pk %}" class="inline" onsubmit="return confirm('این اکانت جدا شود؟')">{% csrf_token %}<button class="btn sm ghost danger">جدا کردن</button></form></div>
+    {% endfor %}
+    {% if by.ig|length < LIMITS.ig %}
+      {% if zernio_ok %}<a class="btn pr" style="margin-top:14px;width:100%" href="{% url 'connect' 'instagram' %}">اتصال اینستاگرام</a>
+      {% else %}<button class="btn" style="margin-top:14px;width:100%" disabled>اتصال اینستاگرام</button><p class="note">بعد از تنظیم کلید API روی سرور فعال می‌شود</p>{% endif %}
+    {% endif %}
+  </div>
+
+  <div class="g pad acc">
+    <h3>واتس‌اپ <span class="cnt">{{ by.wa|length|fa }} از ۱</span></h3>
+    <p class="muted" style="font-size:13px">اتصال با اسکن QR از گوشی</p>
+    <div hx-get="{% url 'wa_status' %}" hx-trigger="load, every 4s" hx-swap="innerHTML">{% include "_wa.html" %}</div>
+    <div class="warnbox">اتصال غیررسمی است و احتمال مسدود شدن شماره وجود دارد. ربات فقط به پیام‌های دریافتی و با سقف روزانه جواب می‌دهد.</div>
+  </div>
+
+  <div class="g pad acc">
+    <h3>تلگرام <span class="cnt">{{ by.tg|length|fa }} از ۱</span></h3>
+    <p class="muted" style="font-size:13px">ربات خودتان از BotFather</p>
+    {% for a in by.tg %}
+      <div class="slot"><span class="dot ok"></span><bdi class="ltr" style="flex:1">@{{ a.username }}</bdi>
+        <form method="post" action="{% url 'account_remove' a.pk %}" class="inline" onsubmit="return confirm('این ربات جدا شود؟')">{% csrf_token %}<button class="btn sm ghost danger">جدا کردن</button></form></div>
+    {% empty %}
+      <form method="post" style="margin-top:12px">{% csrf_token %}
+        <div class="field"><label for="tg">توکن ربات</label><input type="text" id="tg" name="tg_token" dir="ltr" placeholder="123456:ABC…" autocomplete="off" spellcheck="false" required></div>
+        <button class="btn pr" style="width:100%">اتصال تلگرام</button>
+      </form>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

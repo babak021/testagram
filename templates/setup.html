@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}راه‌اندازی{% endblock %}
+{% block body %}
+<div class="login">
+  {% include "_login_hero.html" %}
+  <form method="post" enctype="multipart/form-data" class="g card fade-in" style="width:min(460px,100%)" novalidate>
+    {% csrf_token %}
+    <div class="brand" style="padding:0 0 20px"><i aria-hidden="true">د</i>دایرکت</div>
+    <h1>راه‌اندازی اولیه</h1>
+    <p class="muted" style="margin-bottom:24px;font-size:14px">اطلاعات مدیر اصلی و پیج را وارد کنید. این صفحه فقط یک‌بار نمایش داده می‌شود</p>
+
+    <div class="field"><label for="id_page_name">نام پیج</label>
+      <input type="text" name="page_name" id="id_page_name" maxlength="60" value="{{ f.page_name.value|default:'' }}" required autofocus>
+      {% for e in f.page_name.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+
+    <div class="field"><label for="id_logo">لوگو (اختیاری)</label>
+      <label class="logo-pick" for="id_logo">
+        <span class="logo-prev" id="logoPrev"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></span>
+        <span class="btn sm">انتخاب تصویر</span><span class="muted" id="logoName" style="font-size:13px">فایلی انتخاب نشده</span>
+        <input type="file" name="logo" id="id_logo" accept="image/png,image/jpeg,image/webp" class="sr-only">
+      </label>
+      <span class="help"><bdi>PNG</bdi>، <bdi>JPG</bdi> یا <bdi>WEBP</bdi>، حداکثر ۲ مگابایت. بالای منوی کناری نمایش داده می‌شود</span>
+      {% for e in f.logo.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+
+    <div class="field"><label for="id_username">نام کاربری</label>
+      <input type="text" name="username" id="id_username" dir="ltr" autocomplete="username" maxlength="32" value="{{ f.username.value|default:'' }}" required>
+      <span class="help">فقط حروف انگلیسی، عدد و <bdi dir="ltr">. _ -</bdi></span>
+      {% for e in f.username.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+
+    <div class="field"><label for="id_password">رمز عبور</label>
+      <div class="pw"><input type="password" name="password" id="id_password" dir="ltr" autocomplete="new-password" required>
+        <button type="button" class="eye" data-for="id_password" aria-label="نمایش رمز">{% include "_eye.html" %}</button></div>
+      <ul class="rules" id="pwRules">
+        <li data-r="len">حداقل ۸ کاراکتر</li>
+        <li data-r="up">حرف بزرگ انگلیسی</li>
+        <li data-r="low">حرف کوچک انگلیسی</li>
+        <li data-r="num">عدد</li>
+        <li data-r="sp">کاراکتر خاص مثل <bdi dir="ltr">! @ # $</bdi></li>
+        <li data-r="ascii">فقط انگلیسی، بدون فاصله</li>
+      </ul>
+      {% for e in f.password.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+
+    <div class="field"><label for="id_password2">تکرار رمز عبور</label>
+      <div class="pw"><input type="password" name="password2" id="id_password2" dir="ltr" autocomplete="new-password" required>
+        <button type="button" class="eye" data-for="id_password2" aria-label="نمایش رمز">{% include "_eye.html" %}</button></div>
+      <span class="err" id="pwMatch" hidden>تکرار رمز با رمز یکسان نیست</span>
+      {% for e in f.password2.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+
+    <button class="btn pr" id="go" style="width:100%;margin-top:8px">ذخیره و ادامه</button>
+  </form>
+  <footer class="pf"><span>پیشگامانان فناوری وارنا (<bdi dir="ltr">webva</bdi>)</span><a href="https://webva.ir" target="_blank" rel="noopener"><bdi dir="ltr">webva.ir</bdi></a></footer>
+</div>
+<script>
+(function(){
+  var pw=document.getElementById('id_password'),pw2=document.getElementById('id_password2'),go=document.getElementById('go'),m=document.getElementById('pwMatch');
+  var T={len:function(v){return v.length>=8},up:function(v){return /[A-Z]/.test(v)},low:function(v){return /[a-z]/.test(v)},num:function(v){return /\d/.test(v)},
+    sp:function(v){return /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(v)},ascii:function(v){return v.length>0&&/^[\x21-\x7e]+$/.test(v)}};
+  function check(){var v=pw.value,ok=true;document.querySelectorAll('#pwRules li').forEach(function(li){var p=T[li.dataset.r](v);li.classList.toggle('ok',p);ok=ok&&p});
+    var same=!pw2.value||pw2.value===v;m.hidden=same;go.disabled=!(ok&&pw2.value===v);}
+  pw.addEventListener('input',check);pw2.addEventListener('input',check);check();
+  var lg=document.getElementById('id_logo'),pv=document.getElementById('logoPrev');
+  var ln=document.getElementById('logoName');lg.addEventListener('change',function(){var f=lg.files[0];if(f){pv.innerHTML='';var i=new Image();i.src=URL.createObjectURL(f);pv.appendChild(i);ln.textContent=f.name}});
+})();
+</script>
+{% include "_eye_js.html" %}
+{% endblock %}

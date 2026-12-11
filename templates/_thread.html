@@ -1,0 +1,3 @@
+{% load ui %}{% for d, t, text, kind, st in thread %}
+<div class="bub {{ d }}">{{ text }}<small>{% if d == "in" %}{% if kind != "dm" %}{{ kind }} · {% endif %}{{ t|hm }}{% else %}{% if st == "sent" %}ارسال شد {{ t|hm }}{% elif st == "pending" %}<span class="typing"><span></span><span></span><span></span></span> {{ t|rel }}{% else %}{{ st }}{% endif %}{% endif %}</small></div>
+{% endfor %}

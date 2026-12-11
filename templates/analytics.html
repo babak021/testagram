@@ -1,0 +1,126 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}آنالیز{% endblock %}
+{% block content %}
+{% include "_an_head.html" %}
+{% if not acc %}<div class="g pad"><div class="empty">اول یک اکانت اینستاگرام وصل کنید.</div></div>
+{% elif empty and tab != "audience" %}<div class="g pad"><div class="empty">هنوز داده‌ای نیامده است. دکمهٔ «به‌روزرسانی از اینستاگرام» را بزنید.</div></div>
+{% else %}
+{% if synced %}<p class="an-asof">آخرین به‌روزرسانی: {{ synced|rel }}. اینستاگرام تا ۴۸ ساعت در دادن آمار تأخیر دارد.</p>{% endif %}
+
+{% if tab == "overview" %}
+<div class="camp-bar"><nav class="seg tabs" style="--sc:#0D9488" aria-label="بازهٔ گزارش">{% for k, l in ranges %}<a class="{% if days == k %}on{% endif %}" href="?tab=overview&days={{ k }}&account={{ acc.pk }}"><span>{{ l }} · {{ k|fx }} روز</span></a>{% endfor %}</nav></div>
+<p class="an-lead">گزارش {{ days|fx }} روز اخیر پیج <bdi>{{ acc.username }}</bdi> ({{ from_d|dd }} تا {{ to_d|dd }}). عددها با {{ days|fx }} روز قبل از آن مقایسه شده‌اند.</p>
+
+<div class="an-kpis">
+{% for c in cards %}<div class="g an-kpi" style="--k:{{ c.col }}">
+  <div class="gt"><small>{{ c.label }}</small>{% if c.key != "gained" and c.d is not None %}<span class="chg {% if c.d >= 0 %}up{% else %}dn{% endif %}">{% if c.d >= 0 %}▲{% else %}▼{% endif %} {{ c.d|floatformat:0|fx }}٪</span>{% endif %}</div>
+  <b class="num">{% if c.key == "gained" and c.v > 0 %}+{% endif %}{{ c.v|fx }}</b>
+  {% if c.mini %}<svg class="mini" viewBox="0 0 120 38" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="{{ c.mini.area }}"/><path class="l" d="{{ c.mini.line }}"/></svg>{% else %}<div class="mini none">بدون تغییر در این بازه</div>{% endif %}
+  <span class="ks">{% if c.key == "gained" %}فالوور جدید منهای ریزش{% elif c.d is None %}دورهٔ قبل داده نداشت{% else %}دورهٔ قبل: {{ c.prev|fx }}{% endif %}</span></div>{% endfor %}
+ <div class="g an-kpi" style="--k:#F59E0B"><div class="gt"><small>فالوور فعلی</small></div><b class="num">{{ followers|default_if_none:"—"|fx }}</b><div class="mini none">{{ cur.n|fx }} پست و ریلز در این بازه</div><span class="ks">تعداد دنبال‌کننده‌های پیج</span></div>
+</div>
+
+{% if notes %}<div class="g an-sec an-notes"><h3>خلاصهٔ این دوره</h3><ul>{% for lv, tx in notes %}<li class="{{ lv }}"><i></i><span>{{ tx }}</span></li>{% endfor %}</ul></div>{% endif %}
+
+<div class="an-grid2">
+ <div class="g an-chart"><div class="hd"><h3>ریچ روزانه</h3><small>چند نفر محتوای شما را دیدند</small></div>
+  {% if ch_r %}<div class="plot" style="--k:#7C3AED"><div class="sv"><svg viewBox="0 0 640 150" preserveAspectRatio="none" role="img" aria-label="نمودار ریچ روزانه"><defs><linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7C3AED" stop-opacity=".38"/><stop offset="1" stop-color="#7C3AED" stop-opacity="0"/></linearGradient></defs><line x1="0" y1="75" x2="640" y2="75" class="gl"/><line x1="0" y1="140" x2="640" y2="140" class="gl"/><path d="{{ ch_r.area }}" fill="url(#gR)"/><path d="{{ ch_r.line }}" class="ln"/></svg><span class="pk" style="left:{{ ch_r.px }}%;top:{{ ch_r.py }}%"></span></div><span class="yl t">{{ ch_r.max|fx }}</span><span class="yl m">{{ ch_r.mid|fx }}</span></div>
+  <div class="ax"><span>{{ from_d|dd }}</span><span>{{ to_d|dd }}</span></div>
+  <p class="cap">بیشترین ریچ در یک روز: <b>{{ ch_r.max|fx }}</b> نفر ({{ ch_r.pdate|dd }}) · میانگین روزانه: <b>{{ ch_r.avg|fx }}</b> نفر</p>
+  {% else %}<p class="cap">در این بازه ریچ روزانه‌ای ثبت نشده است. معمولاً چند روز بعد از انتشار پست اضافه می‌شود.</p>{% endif %}
+ </div>
+ <div class="g an-chart"><div class="hd"><h3>تعامل روزانه</h3><small>لایک، کامنت، ارسال و ذخیره</small></div>
+  {% if ch_e %}<div class="plot" style="--k:#EC4899"><div class="sv"><svg viewBox="0 0 640 150" preserveAspectRatio="none" role="img" aria-label="نمودار تعامل روزانه"><defs><linearGradient id="gE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EC4899" stop-opacity=".34"/><stop offset="1" stop-color="#EC4899" stop-opacity="0"/></linearGradient></defs><line x1="0" y1="75" x2="640" y2="75" class="gl"/><line x1="0" y1="140" x2="640" y2="140" class="gl"/><path d="{{ ch_e.area }}" fill="url(#gE)"/><path d="{{ ch_e.line }}" class="ln"/></svg><span class="pk" style="left:{{ ch_e.px }}%;top:{{ ch_e.py }}%"></span></div><span class="yl t">{{ ch_e.max|fx }}</span><span class="yl m">{{ ch_e.mid|fx }}</span></div>
+  <div class="ax"><span>{{ from_d|dd }}</span><span>{{ to_d|dd }}</span></div>
+  <p class="cap">مجموع تعامل این بازه: <b>{{ ch_e.total|fx }}</b> · بیشترین در یک روز: <b>{{ ch_e.max|fx }}</b></p>
+  {% else %}<p class="cap">در این بازه تعاملی ثبت نشده است.</p>{% endif %}
+ </div>
+</div>
+
+<div class="an-grid3">
+ <div class="g an-sec an-health"><h3>سلامت پیج</h3>
+  {% if health %}<div class="ring {{ health.tone }}" style="--v:{{ health.score }}"><div><b class="num">{{ health.score|fx }}</b><small>از ۱۰۰</small></div></div>
+   <p class="verdict {{ health.tone }}">{% if health.score >= 70 %}وضعیت خوب است{% elif health.score >= 40 %}وضعیت متوسط است؛ جای رشد دارد{% else %}وضعیت ضعیف است؛ راهکارها را ببینید{% endif %}</p>
+   <ul class="parts">{% for p in health.parts %}<li><span>{{ p.name }}</span><i style="--v:{{ p.v }}%"></i><em>{{ p.show|fx }}</em></li>{% endfor %}</ul>
+   <p class="mut">امتیاز از ۹۰ روز اخیر خود پیج و بر پایهٔ سیگنال‌های اعلام‌شدهٔ اینستاگرام ساخته شده؛ بازه‌های مرجع تقریبی‌اند.</p>
+  {% else %}<p class="mut">برای محاسبهٔ امتیاز حداقل ۳ پست با ریچ لازم است.</p>{% endif %}</div>
+ <div class="g an-sec"><h3>سهم هر قالب از ریچ</h3>
+  {% if donut %}<div class="donut"><div class="dn" style="background:{{ donut.css }}"><div><b class="num">{{ donut.top.pct|fx }}٪</b><small>{{ donut.top.label }}</small></div></div>
+   <ul>{% for r in donut.rows %}<li><i style="background:{{ r.col }}"></i><span>{{ r.label }}</span><b class="num">{{ r.pct|fx }}٪</b></li>{% endfor %}</ul></div>
+   <p class="cap">بیشترین ریچ این بازه از «{{ donut.top.label }}» آمده است. مجموع ریچ همهٔ قالب‌ها: {{ donut.total|fx }} نفر.</p>
+  {% else %}<p class="mut">هنوز ریچی برای محاسبهٔ سهم قالب‌ها ثبت نشده است.</p>{% endif %}</div>
+ <div class="g an-sec"><h3>کدام روز هفته بهتر است؟</h3>
+  {% if wd %}<div class="wd">{% for r in wd.rows %}<div class="{% if r.best %}best{% endif %}" title="{{ r.name }}: میانگین {{ r.v|fx }} نفر ریچ از {{ r.n|fx }} پست"><span class="bar" style="--h:{{ r.h }}%"><i></i></span><em>{{ r.v|fx }}</em><small>{{ r.name|slice:":2" }}</small></div>{% endfor %}</div>
+   <p class="cap">میانگین ریچ پست‌های هر روز هفته (۹۰ روز اخیر). بهترین روز: <b>{{ wd.best }}</b> با میانگین {{ wd.best_v|fx }} نفر.</p>
+  {% else %}<p class="mut">برای این نمودار حداقل چند پست در ۹۰ روز اخیر لازم است.</p>{% endif %}</div>
+</div>
+
+<div class="g an-sec"><h3>نرخ‌های عملکرد <small>(درصد از ریچ؛ خط روی نوار یعنی ابتدای بازهٔ معمول و پُر شدن نوار یعنی «عالی»)</small></h3>
+ <div class="gauges">{% for g in gauges %}<div class="gauge"><div class="gt"><b>{{ g.label }}</b><span class="tag {{ g.tone }}">{{ g.verdict }}</span></div>
+  <div class="val num">{{ g.v|fx }}٪</div><div class="trk"><i style="--w:{{ g.p }}%;--c:{{ g.col }}"></i><u style="inset-inline-start:{{ g.lo }}%"></u></div><em class="rng">{{ g.line|fx }}</em><p>{{ g.hint }}</p></div>{% endfor %}</div></div>
+
+{% if funnel %}<div class="g an-sec"><h3>تعامل‌ها به تفکیک نوع <small>(در این بازه)</small></h3>
+ <div class="fun">{% for f in funnel %}<div><span class="col" style="--h:{{ f.h }}%;--c:{{ f.col }}"><i></i></span><b class="num">{{ f.v|fx }}</b><small>{{ f.label }}</small><em>{% if f.pct %}{{ f.pct|fx }}٪ ریچ{% else %}—{% endif %}</em></div>{% endfor %}</div>
+ <p class="cap">نمودار می‌گوید مخاطب‌ها بیشتر چه واکنشی نشان داده‌اند. «ارسال» برای رسیدن به غیرفالوورها مهم‌ترین واکنش است.</p></div>{% endif %}
+
+<div class="g an-sec"><h3>نرخ‌ها در این بازه نسبت به دورهٔ قبل</h3>
+ <div class="an-rates">
+  <div><small>ارسال</small><b class="num">{{ cur.sends|fx }}٪</b><em>قبل: {{ prev.sends|fx }}٪</em></div>
+  <div><small>لایک</small><b class="num">{{ cur.likes_r|fx }}٪</b><em>قبل: {{ prev.likes_r|fx }}٪</em></div>
+  <div><small>ذخیره</small><b class="num">{{ cur.saves_r|fx }}٪</b><em>قبل: {{ prev.saves_r|fx }}٪</em></div>
+  <div><small>نرخ تعامل</small><b class="num">{{ cur.eng|fx }}٪</b><em>قبل: {{ prev.eng|fx }}٪</em></div>
+  {% if cur.skip is not None %}<div><small>خروج در ۳ ثانیهٔ اول (ریلز)</small><b class="num">{{ cur.skip|fx }}٪</b></div>{% endif %}
+  {% if cur.watch_s is not None %}<div><small>میانگین تماشای ریلز</small><b class="num">{{ cur.watch_s|fx }} ثانیه</b></div>{% endif %}
+ </div></div>
+{% if top %}<div class="g an-sec"><h3>پربازدیدترین‌های این بازه</h3><div class="an-top">
+ {% for p in top %}<a class="an-mini" href="{% url 'analytics_post' p.pk %}">{% if p.thumb %}<img src="{{ p.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="ph"></span>{% endif %}<b class="num">{{ p.reach|fx }}</b><small>{{ p.get_kind_display }}{% if p.trial %} · ترایل{% endif %}</small></a>{% endfor %}</div></div>{% endif %}
+{% if tips %}<div class="g an-sec"><h3>مهم‌ترین راهکارها</h3>{% include "_an_tips.html" %}<a class="btn sm" href="?tab=advice&account={{ acc.pk }}">همهٔ راهکارها</a></div>{% endif %}
+
+{% elif tab == "posts" %}
+<form method="get" class="an-filter"><input type="hidden" name="tab" value="posts"><input type="hidden" name="account" value="{{ acc.pk }}">
+ <select name="kind" onchange="this.form.submit()"><option value="">همهٔ انواع</option>{% for k, l in kinds %}<option value="{{ k }}" {% if kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+ <select name="sort" onchange="this.form.submit()"><option value="date" {% if sort == "date" %}selected{% endif %}>جدیدترین</option><option value="reach" {% if sort == "reach" %}selected{% endif %}>بیشترین ریچ</option><option value="sends" {% if sort == "sends" %}selected{% endif %}>بیشترین ارسال</option><option value="eng" {% if sort == "eng" %}selected{% endif %}>بیشترین تعامل</option><option value="saves" {% if sort == "saves" %}selected{% endif %}>بیشترین ذخیره</option></select>
+ <label class="chk"><input type="checkbox" name="trial" value="1" {% if trial %}checked{% endif %} onchange="this.form.submit()"> فقط ترایل</label></form>
+{% if rows %}<div class="an-posts">{% for x in rows %}{% with p=x.p r=x.r %}
+<a class="g an-post" href="{% url 'analytics_post' p.pk %}">
+ <div class="th">{% if p.thumb %}<img src="{{ p.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="ph"></span>{% endif %}<span class="tag">{{ p.get_kind_display }}{% if p.trial %} · ترایل{% endif %}</span></div>
+ <div class="bd"><p>{{ p.caption|truncatechars:70|default:"بدون کپشن" }}</p><small>{{ p.published_at|dd }}</small>
+  <div class="mx"><span><small>ریچ</small><b class="num">{{ p.reach|fx }}</b></span><span><small>ارسال</small><b class="num">{{ r.sends|fx }}٪</b></span><span><small>تعامل</small><b class="num">{{ r.eng|fx }}٪</b></span><span><small>ذخیره</small><b class="num">{{ p.saves|fx }}</b></span></div>
+  {% if x.rel %}<span class="tag {{ x.rel.tone }}">{{ x.rel.label }}</span>{% else %}<span class="tag">مقایسه: داده کافی نیست</span>{% endif %}</div></a>{% endwith %}{% endfor %}</div>
+{% else %}<div class="g pad"><div class="empty">موردی با این فیلتر نیست.</div></div>{% endif %}
+
+{% elif tab == "content" %}
+{% if n90 < 3 %}<div class="g pad"><div class="empty">برای تحلیل محتوا حداقل ۳ پست در ۹۰ روز اخیر لازم است.</div></div>{% else %}
+<div class="g an-sec"><h3>عملکرد هر قالب (۹۰ روز)</h3><div class="an-tbl"><table><thead><tr><th>قالب</th><th>تعداد</th><th>میانگین ریچ</th><th>ارسال</th><th>لایک</th><th>ذخیره</th><th>تعامل</th></tr></thead><tbody>
+ {% for k in kinds_t %}<tr><td>{{ k.label }}</td><td class="num">{{ k.n|fx }}</td><td class="num">{{ k.avg_reach|fx }}</td><td class="num">{{ k.sends|fx }}٪</td><td class="num">{{ k.likes_r|fx }}٪</td><td class="num">{{ k.saves_r|fx }}٪</td><td class="num">{{ k.eng|fx }}٪</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="g an-sec"><h3>بهترین زمان‌ها <small>(ساعت تهران؛ فقط زمان‌هایی که حداقل ۲ بار پست شده)</small></h3>
+ {% if slots %}<ul class="an-slots">{% for d, h, e, n in slots %}<li><b>{{ d }}</b><span class="num">ساعت {{ h|fx }}:۰۰</span><em>میانگین تعامل {{ e|fx }}٪ · {{ n|fx }} پست</em></li>{% endfor %}</ul>{% else %}<p class="mut">هنوز هیچ ساعتی دو بار تکرار نشده؛ با پست بیشتر دقیق‌تر می‌شود.</p>{% endif %}</div>
+<div class="an-grid2 c2">
+ <div class="g an-sec"><h3>سهم هر قالب از ریچ</h3>{% if donut %}<div class="donut"><div class="dn" style="background:{{ donut.css }}"><div><b class="num">{{ donut.top.pct|fx }}٪</b><small>{{ donut.top.label }}</small></div></div><ul>{% for r in donut.rows %}<li><i style="background:{{ r.col }}"></i><span>{{ r.label }}</span><b class="num">{{ r.pct|fx }}٪</b></li>{% endfor %}</ul></div><p class="cap">هر رنگ، سهمی از کل ریچ ۹۰ روز اخیر است.</p>{% else %}<p class="mut">هنوز ریچی ثبت نشده است.</p>{% endif %}</div>
+ <div class="g an-sec"><h3>میانگین ریچ در روزهای هفته</h3>{% if wd %}<div class="wd">{% for r in wd.rows %}<div class="{% if r.best %}best{% endif %}" title="{{ r.name }}: میانگین {{ r.v|fx }} نفر ریچ از {{ r.n|fx }} پست"><span class="bar" style="--h:{{ r.h }}%"><i></i></span><em>{{ r.v|fx }}</em><small>{{ r.name|slice:":2" }}</small></div>{% endfor %}</div><p class="cap">بهترین روز: <b>{{ wd.best }}</b> با میانگین {{ wd.best_v|fx }} نفر ریچ.</p>{% else %}<p class="mut">داده کافی نیست.</p>{% endif %}</div>
+</div>
+{% if traits %}<div class="g an-sec"><h3>پست‌های برتر چه ویژگی مشترکی دارند؟</h3>
+ <ul class="an-traits"><li>قالب: {% for k, c in traits.kinds %}{{ k }} ({{ c|fx }}){% if not forloop.last %}، {% endif %}{% endfor %}</li>
+ <li>ساعت انتشار: {% for h in traits.hours %}{{ h|fx }}:۰۰{% if not forloop.last %}، {% endif %}{% endfor %}</li>
+ <li>طول کپشن (میانه): برترین‌ها {{ traits.cap|fx }} حرف، بقیه {{ traits.cap_rest|fx }} حرف</li>
+ <li>تعداد هشتگ (میانه): برترین‌ها {{ traits.tags|fx }}، بقیه {{ traits.tags_rest|fx }}</li></ul>
+ <div class="an-top">{% for p in traits.posts %}<a class="an-mini" href="{% url 'analytics_post' p.pk %}">{% if p.thumb %}<img src="{{ p.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="ph"></span>{% endif %}<b class="num">{{ p.reach|fx }}</b><small>{{ p.get_kind_display }}</small></a>{% endfor %}</div></div>{% endif %}
+{% endif %}
+
+{% elif tab == "audience" %}
+{% if not online and not groups.0.rows and not groups.1.rows and not groups.2.rows and not groups.3.rows %}
+ <div class="g pad"><div class="empty">اینستاگرام آمار مخاطب را فقط برای پیج‌های بالای ۱۰۰ فالوور می‌دهد{% if followers is not None %} (الان {{ followers|fx }} فالوور){% endif %}.</div></div>
+{% else %}
+<div class="an-demo">{% for g in groups %}{% if g.rows %}<div class="g an-sec"><h3>{{ g.title }}</h3><ul class="bars">{% for r in g.rows %}<li><span>{{ r.name }}</span><i style="--v:{{ r.pct }}%"></i><em class="num">{{ r.pct|fx }}٪</em></li>{% endfor %}</ul></div>{% endif %}{% endfor %}</div>
+{% if online %}<div class="g an-sec"><h3>ساعت‌های آنلاین‌بودن فالوورها <small>(نسبی؛ ساعت به وقت اینستاگرام)</small></h3><div class="an-hours">{% for o in online %}<span style="--v:{{ o.v }}%" title="{{ o.h|fx }}:۰۰"><i></i><small>{{ o.h|fx }}</small></span>{% endfor %}</div></div>{% endif %}
+{% endif %}
+
+{% elif tab == "advice" %}
+{% if health %}<div class="g an-sec"><h3>سلامت پیج: <span class="num">{{ health.score|fx }}</span> از ۱۰۰</h3></div>{% endif %}
+<div class="g an-sec"><h3>راهکارها</h3>{% include "_an_tips.html" %}</div>
+<div class="g an-sec"><h3>تغییرات و سیگنال‌های الگوریتم اینستاگرام <small>(از جدیدترین به قدیمی‌ترین)</small></h3>
+ <ul class="an-news">{% for d, tx, src in news %}<li><b>{{ d }}</b><span>{{ tx }}{% if src %} <a href="{{ src }}" target="_blank" rel="noopener noreferrer" class="src">منبع</a>{% endif %}</span></li>{% endfor %}</ul>
+ <p class="mut">منبع: سخنان رسمی مدیر اینستاگرام و بلاگ‌های رسمی آن. وزن دقیق هر سیگنال منتشر نشده است. این فهرست هر روز با مدل سرور از منابع تنظیم‌شده به‌روز می‌شود.</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

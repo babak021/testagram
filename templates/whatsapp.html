@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}واتس‌اپ{% endblock %}
+{% block content %}
+<div class="top"><div><h1>واتس‌اپ</h1></div></div>
+{% include "_wa_nav.html" %}
+
+<form method="post" class="g pad replybox">{% csrf_token %}<input type="hidden" name="save" value="mode">
+  <h2>پاسخ‌ها چطور ساخته شوند؟</h2>
+  <div class="modes">
+    <label class="mode"><input type="radio" name="mode" value="template" {% if mode != 'ai' %}checked{% endif %}><b>قالب ثابت</b><span>فقط قالب‌هایی که خودتان نوشته‌اید جواب می‌دهند. تعداد قالب‌ها نامحدود است.</span></label>
+    <label class="mode"><input type="radio" name="mode" value="ai" {% if mode == 'ai' %}checked{% endif %}><b>هوش مصنوعی</b><span>قالب‌هایی که به پیام بخورند اول اجرا می‌شوند؛ برای بقیهٔ پیام‌ها مدل هوش مصنوعی جواب می‌دهد.</span></label>
+  </div>
+  <div class="aibox">
+    <div class="cols2">
+      <div class="field"><label for="prov">مدل</label><select id="prov" name="provider">
+        <option value="">انتخاب کنید</option>{% for k, v in providers.items %}<option value="{{ k }}" {% if ai_provider == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="model">نام مدل</label><input id="model" name="model" dir="ltr" value="{{ ai_model }}" placeholder="gpt-4o-mini / claude-sonnet-4-5 / grok-3 / gemini-2.0-flash"></div>
+    </div>
+    <div class="field"><label for="key">کلید API {% if ai_key_set %}<span class="tag ok">ذخیره شده</span>{% endif %}</label><input id="key" name="key" type="password" dir="ltr" autocomplete="off" placeholder="{% if ai_key_set %}برای تغییر، کلید جدید را وارد کنید{% else %}کلید API{% endif %}"><span class="help">کلید رمزنگاری‌شده ذخیره می‌شود و دوباره نمایش داده نمی‌شود.</span></div>
+    <div class="field"><label for="prompt">دستور سیستم (رفتار و لحن)</label><textarea id="prompt" name="prompt" rows="4">{{ ai_prompt }}</textarea></div>
+  </div>
+  <div class="actions"><button class="btn pr">ذخیره</button></div>
+</form>
+<div class="g pad" style="margin-top:32px">
+  <div class="rowhead"><h2>قالب‌های ثابت</h2><a class="btn sm pr" href="{% url 'rule_new' %}">قالب جدید</a></div>
+  {% for r in rules %}<div class="row2"><a href="{% url 'rule_edit' r.pk %}">{{ r.name }}</a><span class="t2">{{ r.keywords|join:"، "|default:"هر پیامی"|truncatechars:50 }}</span>{% if r.active %}<span class="tag ok">فعال</span>{% else %}<span class="tag">خاموش</span>{% endif %}</div>
+  {% empty %}<div class="empty">هنوز قالبی نساخته‌اید</div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{
+	default_sni {$DEFAULT_SNI}
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	# 110MB everywhere, except campaign pages (voice files) and scheduling (reels/carousels up to 300 MB each, Instagram's own limits are checked in the app)
+	@small not path /rules/* /posts/new/*
+	request_body @small {
+		max_size 110MB
+	}
+	@bigupload path /rules/* /posts/new/*
+	request_body @bigupload {
+		max_size 2GB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
+		-Server
+	}
+	# the WhatsApp sidecar hook is internal-only
+	@internal path /hooks/wa/*
+	respond @internal 404
+	handle_path /static/* {
+		root * /srv/static
+		@fixed path *.woff2 *.webp *.png *.svg
+		header @fixed Cache-Control "public, max-age=2592000"
+		@css path *.css
+		header @css Cache-Control "public, max-age=31536000, immutable"
+		@js path *.js
+		header @js Cache-Control "public, max-age=300, must-revalidate"
+		file_server
+	}
+	handle_path /media/* {
+		root * /srv/media
+		file_server
+	}
+	reverse_proxy web:8000
+}

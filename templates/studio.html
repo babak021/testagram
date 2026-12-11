@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}ادیتور ویدیو{% endblock %}
+{% block content %}
+<div class="top"><div><h1>استودیو</h1></div></div>
+{% include "_studio_nav.html" %}
+<p class="help" id="msg" hidden role="status"></p>
+<p class="help err" id="unsupported" hidden>این مرورگر ساخت ویدیو را پشتیبانی نمی‌کند. Chrome یا Edge به‌روز استفاده کنید.</p>
+
+<label class="g pad dropzone" id="drop" for="pick">
+  <b>ویدیو را اینجا بیندازید یا انتخاب کنید</b>
+  <span class="help">mp4، mov یا webm، هر کدام تا ۷۰۰ مگابایت؛ می‌توانید چند ویدیو را با هم انتخاب کنید. ویدیو روی دستگاه شما پردازش می‌شود و جایی ارسال نمی‌شود.</span>
+  <input type="file" id="pick" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm">
+</label>
+
+<div id="work" class="ed" hidden>
+  <div class="ed-stage">
+    <div class="ed-view"><div class="stage" id="stage"><video id="vid" controls playsinline preload="auto"></video><canvas id="ov" aria-hidden="true"></canvas></div></div>
+    <div class="ed-bar"><span class="t2" id="meta"></span><span class="t2"><bdi>زمان فعلی: <span id="now">۰:۰۰.۰</span></bdi></span></div>
+    <div class="g pad ed-clips"><h3>کلیپ‌ها <small>(<span id="ccount">۱</span>) · مدت کل <bdi id="total">۰:۰۰.۰</bdi></small></h3>
+      <div id="strip" class="strip"></div>
+      <label class="btn sm" for="addclip">+ افزودن ویدیو</label><input type="file" id="addclip" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden>
+      <p class="help">ترتیب با فلش‌ها عوض می‌شود. نوع و مدت انتقال بین هر دو کلیپ جدا تنظیم می‌شود.</p></div>
+    <div class="g pad ed-trim"><h3>برش کلیپ انتخاب‌شده</h3>
+      <div class="trim"><label for="ts">شروع <bdi id="tsv"></bdi></label><input type="range" id="ts" min="0" step="0.1"><button type="button" class="btn sm" id="tsHere">از اینجا</button></div>
+      <div class="trim"><label for="te">پایان <bdi id="tev"></bdi></label><input type="range" id="te" min="0" step="0.1"><button type="button" class="btn sm" id="teHere">تا اینجا</button></div>
+      <p class="help">مدت خروجی کل: <bdi id="tdur"></bdi></p>
+    </div>
+  </div>
+
+  <div class="ed-side">
+    <section class="g pad"><h3>قاب</h3>
+      <span class="seg" role="radiogroup" aria-label="نسبت تصویر">
+        <label><input type="radio" name="aspect" value="orig" checked><span>اصلی</span></label>
+        <label><input type="radio" name="aspect" value="9:16"><span>۹:۱۶ ریلز</span></label>
+        <label><input type="radio" name="aspect" value="4:5"><span>۴:۵</span></label>
+        <label><input type="radio" name="aspect" value="1:1"><span>۱:۱</span></label>
+      </span>
+      <p class="help">برای تغییر نسبت، تصویر از مرکز بریده می‌شود</p>
+    </section>
+
+    <section class="g pad"><h3>رنگ و فیلتر</h3>
+      <span class="seg" role="radiogroup" aria-label="فیلتر">
+        <label><input type="radio" name="look" value="none" checked><span>بدون</span></label>
+        <label><input type="radio" name="look" value="warm"><span>گرم</span></label>
+        <label><input type="radio" name="look" value="cool"><span>سرد</span></label>
+        <label><input type="radio" name="look" value="cine"><span>سینمایی</span></label>
+        <label><input type="radio" name="look" value="bw"><span>سیاه‌وسفید</span></label>
+      </span>
+      <div class="field"><label for="fb">روشنایی</label><input type="range" id="fb" min=".6" max="1.4" step=".02" value="1"></div>
+      <div class="field"><label for="fc">کنتراست</label><input type="range" id="fc" min=".6" max="1.6" step=".02" value="1"></div>
+      <div class="field"><label for="fs">اشباع رنگ</label><input type="range" id="fs" min="0" max="2" step=".02" value="1"></div>
+    </section>
+
+    <section class="g pad"><h3>زیرنویس <small>(<span id="subcount">۰</span>)</small></h3>
+      <div class="subtools"><button type="button" class="btn sm pr" id="subAdd">+ در همین لحظه</button>
+        <label class="btn sm" for="srt">وارد کردن فایل</label><input type="file" id="srt" accept=".srt,.vtt" hidden>
+        <button type="button" class="btn sm" id="srtOut">ذخیره srt</button><button type="button" class="btn sm" id="subClear">پاک‌کردن</button></div>
+      <div id="subs" class="subs"></div>
+      <div class="field"><label for="ssize">اندازهٔ متن</label><input type="range" id="ssize" min="3" max="9" step=".2" value="5.2"></div>
+      <span class="seg" role="radiogroup" aria-label="جای زیرنویس">
+        <label><input type="radio" name="spos" value="top"><span>بالا</span></label>
+        <label><input type="radio" name="spos" value="middle"><span>وسط</span></label>
+        <label><input type="radio" name="spos" value="bottom" checked><span>پایین</span></label>
+      </span>
+      <div class="row2"><label class="swatch"><span>رنگ متن</span><input type="color" id="scol" value="#ffffff"></label>
+        <label class="check"><input type="checkbox" id="sbg" checked> <span>پس‌زمینهٔ تیره</span></label></div>
+    </section>
+
+    <section class="g pad"><h3>موسیقی و صدا</h3>
+      <label class="btn sm" for="music">افزودن موسیقی</label><input type="file" id="music" accept="audio/*,.mp3,.m4a,.wav,.ogg" hidden>
+      <div id="mrow" hidden class="field"><div class="row2"><bdi id="mname" class="t2" style="flex:1"></bdi><button type="button" class="btn sm ghost danger" id="mdel">حذف</button></div>
+        <label for="mvol">صدای موسیقی</label><input type="range" id="mvol" min="0" max="1" step=".05" value=".35"></div>
+      <div class="field"><label for="oaudio">صدای اصلی ویدیو</label><input type="range" id="oaudio" min="0" max="1" step=".05" value="1"></div>
+      <p class="help">موسیقی اگر کوتاه‌تر باشد تکرار می‌شود و در ثانیه‌های آخر محو می‌شود</p>
+    </section>
+  </div>
+
+  <div class="ed-act g pad">
+    <button type="button" class="btn pr" id="go">ساخت ویدیو</button><button type="button" class="btn" id="quick">پیش‌نمایش سریع</button><button type="button" class="btn danger" id="cancel" hidden>لغو</button>
+    <div id="prog" hidden class="prog"><progress id="pbar" max="1" value="0"></progress><bdi id="pct">۰٪</bdi></div>
+    <button type="button" class="btn ghost" id="again">ویدیوی دیگر</button>
+  </div>
+  <div id="out" class="g pad ed-out" hidden>
+    <h3>ویدیوی آماده <small id="outsz"></small></h3>
+    <video id="outv" controls playsinline></video>
+    <div class="row2"><button type="button" class="btn pr" id="dl">دانلود</button>
+      <button type="button" class="btn" id="use" data-next="{% url 'post_new' %}?kind=reel&amp;from=studio">استفاده در زمان‌بندی</button></div>
+  </div>
+</div>
+<script src="{% static 'js/studio-handoff.js' %}"></script>
+<script type="module" src="{% static 'js/studio/editor.js' %}"></script>
+{% endblock %}

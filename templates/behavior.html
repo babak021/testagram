@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}تنظیمات کمپین{% endblock %}
+{% block content %}
+<div class="top"><div><h1>کمپین</h1></div></div>
+{% include "_camp_nav.html" with section="settings" %}
+<form method="post" id="bf" class="bset">{% csrf_token %}
+  <div class="bset-head"><div><h2>رفتار انسانی</h2><p class="help">پیام‌ها با این زمان‌ها و مثل یک آدم واقعی ارسال می‌شوند</p></div>
+    <button class="btn pr">ذخیرهٔ تنظیمات</button></div>
+  {% if f.non_field_errors %}<div class="flash error">{{ f.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="bset-grid">
+    <section class="g pad"><h3>تأخیر، تایپ و فاصله</h3>
+      {% include "_range.html" with label="تأخیر پاسخ دایرکت" unit="ثانیه" lo=f.delay_min_s hi=f.delay_max_s %}
+      {% include "_range.html" with label="تأخیر پاسخ کامنت" unit="ثانیه" lo=f.comment_delay_min_s hi=f.comment_delay_max_s %}
+      {% include "_range.html" with label="سرعت تایپ" unit="حرف در ثانیه" lo=f.cps_min hi=f.cps_max %}
+      {% include "_range.html" with label="فاصلهٔ دو ارسال پشت‌سرهم" unit="ثانیه" lo=f.gap_min_s hi=f.gap_max_s %}
+      <div class="field rng"><label for="{{ f.debounce_s.id_for_label }}">صبر برای پایان تایپ کاربر <small>(ثانیه)</small></label><div class="pair one">{{ f.debounce_s }}</div>{% for e in f.debounce_s.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+    </section>
+    <section class="g pad"><h3>استراحت، ساعت کاری و سقف</h3>
+      {% include "_range.html" with label="ساعت کاری" lo=f.work_start hi=f.work_end %}
+      <div class="field rng"><label for="{{ f.burst_size.id_for_label }}">استراحت بعد از هر <small>(پاسخ)</small></label><div class="pair one">{{ f.burst_size }}</div>{% for e in f.burst_size.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+      {% include "_range.html" with label="مدت استراحت" unit="دقیقه" lo=f.rest_min_m hi=f.rest_max_m %}
+      <div class="field rng"><label for="{{ f.daily_cap.id_for_label }}">سقف پیام روزانهٔ هر اکانت <small>(پیام)</small></label><div class="pair one">{{ f.daily_cap }}</div>{% for e in f.daily_cap.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+      <label class="check">{{ f.save_before_expiry }} <span>قبل از بسته‌شدن پنجرهٔ ۲۴ ساعته حتماً ارسال شود</span></label>
+    </section>
+  </div>
+</form>
+{% endblock %}

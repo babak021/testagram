@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}آنالیز پست{% endblock %}
+{% block content %}
+{% include "_an_head.html" %}
+<a class="btn sm" href="{% url 'analytics' %}?tab=posts&account={{ acc.pk }}">بازگشت به پست‌ها</a>
+<div class="an-detail">
+ <div class="g an-sec an-hero">{% if p.thumb %}<img src="{{ p.thumb }}" alt="" referrerpolicy="no-referrer">{% else %}<span class="ph"></span>{% endif %}
+  <div><span class="tag">{{ p.get_kind_display }}{% if p.trial %} · ترایل{% endif %}</span> <small>{{ p.published_at|dd }}</small>
+   <p>{{ p.caption|default:"بدون کپشن"|linebreaksbr }}</p>
+   {% if rel %}<span class="tag {{ rel.tone }}">{{ rel.label }} ({{ rel.ratio|fx }} برابر میانهٔ ریچ {{ rel.median|fx }} در همین قالب)</span>{% endif %}
+   {% if p.url %}<p><a class="btn sm" href="{{ p.url }}" target="_blank" rel="noopener">باز کردن در اینستاگرام</a></p>{% endif %}</div></div>
+ <div class="an-cards">
+  <div class="g an-card"><small>ریچ</small><b class="num">{{ p.reach|fx }}</b></div>
+  <div class="g an-card"><small>نمایش</small><b class="num">{{ p.views|fx }}</b></div>
+  <div class="g an-card"><small>لایک</small><b class="num">{{ p.likes|fx }}</b></div>
+  <div class="g an-card"><small>کامنت</small><b class="num">{{ p.comments|fx }}</b></div>
+  <div class="g an-card"><small>ارسال</small><b class="num">{{ p.shares|fx }}</b></div>
+  <div class="g an-card"><small>ذخیره</small><b class="num">{{ p.saves|fx }}</b></div>
+  {% if p.follows %}<div class="g an-card"><small>فالوور جدید</small><b class="num">{{ p.follows|fx }}</b></div>{% endif %}
+  {% if p.profile_views %}<div class="g an-card"><small>بازدید پروفایل</small><b class="num">{{ p.profile_views|fx }}</b></div>{% endif %}
+ </div>
+ <div class="g an-sec"><h3>نرخ‌ها در برابر میانگین خودتان <small>(همین قالب)</small></h3>
+  <ul class="bars cmp">{% for c in cmp %}<li><span>{{ c.label }}</span><b class="num">{{ c.v|fx }}٪</b><em>{% if c.avg is None %}میانگین: کافی نیست{% else %}میانگین: {{ c.avg|fx }}٪{% endif %}</em></li>{% endfor %}</ul></div>
+ {% if p.kind == "reel" %}<div class="g an-sec"><h3>رفتار بیننده</h3><ul class="an-traits">
+  {% if p.watch_ms %}<li>میانگین تماشا: {{ r.watch_s|fx }} ثانیه{% if r.watch_pct %} ({{ r.watch_pct|floatformat:0|fx }}٪ از {{ p.duration_s|fx }} ثانیه){% endif %}</li>{% endif %}
+  {% if p.skip_rate is not None %}<li>خروج در ۳ ثانیهٔ اول: {{ p.skip_rate|floatformat:0|fx }}٪</li>{% endif %}</ul></div>{% endif %}
+ {% if notes %}<div class="g an-sec"><h3>نتیجه‌گیری</h3><ul class="an-tips">{% for lv, tx in notes %}<li class="{{ lv }}"><i></i><div><p>{{ tx }}</p></div></li>{% endfor %}</ul></div>{% endif %}
+</div>
+{% endblock %}

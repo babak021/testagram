@@ -1,0 +1,4 @@
+<nav class="seg tabs camp-sec" style="--sc:#4F46E5" aria-label="بخش مشتریان">
+ <a href="{% url 'crm' %}" class="{% if crm_tab == 'list' %}on{% endif %}" {% if crm_tab == 'list' %}aria-current="page"{% endif %}><span>لیست مشتری‌ها</span></a>
+ <a href="{% url 'crm_stats' %}" class="{% if crm_tab == 'stats' %}on{% endif %}" {% if crm_tab == 'stats' %}aria-current="page"{% endif %}><span>آمار مشتری‌ها</span></a>
+</nav>

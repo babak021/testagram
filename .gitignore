@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+wa/node_modules/
+design/preview/
+frontend/node_modules/
+.update/
+.install-meta
+.hermes/
+.coverage

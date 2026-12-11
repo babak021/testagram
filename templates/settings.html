@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}تنظیمات
+{% endblock %}
+{% block content %}
+<div class="top"><div><h1>تنظیمات</h1></div></div>
+<nav class="seg tabs camp-sec" style="--sc:#475569" aria-label="بخش تنظیمات"><a href="?tab=general" class="{% if tab == 'general' %}on{% endif %}" {% if tab == 'general' %}aria-current="page"{% endif %}><span>عمومی</span></a>{% if request.user.is_superuser %}<a href="?tab=admins" class="{% if tab == 'admins' %}on{% endif %}" {% if tab == 'admins' %}aria-current="page"{% endif %}><span>ادمین‌ها</span></a>{% endif %}<a href="?tab=connect" class="{% if tab == 'connect' %}on{% endif %}" {% if tab == 'connect' %}aria-current="page"{% endif %}><span>اتصال‌ها</span></a><a href="?tab=backup" class="{% if tab == 'backup' %}on{% endif %}" {% if tab == 'backup' %}aria-current="page"{% endif %}><span>پشتیبان و انتقال</span></a><a href="?tab=update" class="{% if tab == 'update' %}on{% endif %}" {% if tab == 'update' %}aria-current="page"{% endif %}><span>به‌روزرسانی</span></a></nav>
+{% if tab == 'general' %}
+<form method="post" class="g pad" style="max-width:560px">{% csrf_token %}<input type="hidden" name="act" value="calendar">
+  <h2>تقویم</h2><p class="help" style="margin-bottom:16px">تاریخ‌ها در کل پنل با این تقویم نمایش داده می‌شوند.</p>
+  <div class="modes">
+    <label class="mode"><input type="radio" name="calendar" value="jalali" {% if cal == 'jalali' %}checked{% endif %}><b>شمسی</b><span>مثل ۱۴۰۵/۰۹/۱۹</span></label>
+    <label class="mode"><input type="radio" name="calendar" value="gregorian" {% if cal == 'gregorian' %}checked{% endif %}><b>میلادی</b><span>مثل ۲۰۲۶/۱۲/۱۰</span></label>
+  </div>
+  <div class="actions"><button class="btn pr">ذخیره</button></div>
+</form>
+<form method="post" class="g pad" style="max-width:560px;margin-top:14px">{% csrf_token %}<input type="hidden" name="act" value="news_sources">
+  <h2>منابع اخبار الگوریتم</h2><p class="help" style="margin-bottom:12px">هر روز مدل سرور این صفحه‌ها را می‌خواند و تغییرهای الگوریتم اینستاگرام را به بخش راهکارهای آنالیز اضافه می‌کند. هر خط یک آدرس https.</p>
+  <div class="field"><textarea name="sources" rows="4" dir="ltr" aria-label="منابع اخبار الگوریتم" style="width:100%">{{ news_src }}</textarea></div><button class="btn pr">ذخیره منابع</button></form>
+{% elif tab == 'admins' %}
+<div class="grid two" style="align-items:start">
+  <div class="g pad"><h2>ادمین‌ها</h2>
+    {% for u in admins %}<div class="row2"><bdi class="ltr" style="flex:1">{{ u.username }}</bdi><span class="t2">{{ u.date_joined|dd }}</span>
+      {% if u.pk != request.user.pk and admins|length > 1 %}<form method="post" class="inline" onsubmit="return confirm('این ادمین حذف شود؟')">{% csrf_token %}<input type="hidden" name="act" value="admin_del"><input type="hidden" name="pk" value="{{ u.pk }}"><button class="btn sm ghost danger">حذف</button></form>{% else %}<span class="tag">شما</span>{% endif %}</div>{% endfor %}
+  </div>
+  <form method="post" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="admin_add"><h2>ادمین جدید</h2>
+    <div class="field"><label for="au">نام کاربری</label><input id="au" name="username" dir="ltr" autocomplete="off" required></div>
+    <div class="field"><label for="ap">رمز عبور</label><input id="ap" name="password" type="password" dir="ltr" autocomplete="new-password" required><span class="help">حداقل ۸ کاراکتر انگلیسی با حرف بزرگ، کوچک، عدد و کاراکتر خاص</span></div>
+    <button class="btn pr">افزودن</button></form>
+</div>
+{% elif tab == 'backup' %}
+<div class="grid two bk-grid">
+  <form method="post" class="g pad" id="bkOut">{% csrf_token %}<input type="hidden" name="act" value="camp_export">
+    <h2>خروجی کمپین‌ها</h2><p class="help" style="margin-bottom:12px">یک فایل JSON از کمپین‌ها (متن‌ها، دکمه‌ها، مراحل، شرط فالو و ویس) می‌گیرید که در پنل دیگر وارد می‌شود. اطلاعات اتصال، مشتری‌ها و پیام‌ها در فایل نیست.</p>
+    {% if camps %}<label class="bk-all"><input type="checkbox" id="bkAll" checked><span>همهٔ کمپین‌ها ({{ camps|length|fa }})</span></label>
+    <div class="bk-list">{% for r in camps %}<label class="bk-row"><input type="checkbox" name="ids" value="{{ r.pk }}" checked><span class="bk-t"><b>{{ r.name }}</b><small>{{ r.get_trigger_display }} · {{ r.account.get_kind_display }}</small></span></label>{% endfor %}</div>
+    <div class="actions"><button class="btn pr">دریافت فایل پشتیبان</button></div>
+    {% else %}<div class="empty">هنوز کمپینی نساخته‌اید</div>{% endif %}
+  </form>
+  <form method="post" enctype="multipart/form-data" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="camp_import">
+    <h2>ورود کمپین‌ها</h2><p class="help" style="margin-bottom:12px">فایلی که از این پنل (یا پنل دیگر) گرفته‌اید را انتخاب کنید. هر کمپین دوباره بررسی می‌شود؛ اکانت‌ها با نوع و نام کاربری وصل می‌شوند و کمپین هم‌نام تکرار نمی‌شود.</p>
+    <div class="field"><span class="lbl">فایل پشتیبان</span><label class="filepick" for="bkf"><span class="btn sm">انتخاب فایل</span><em id="bkn">فایلی انتخاب نشده</em><input id="bkf" type="file" name="file" accept=".json,application/json" required></label></div>
+    <label class="bk-all"><input type="checkbox" name="activate" value="1"><span>کمپین‌هایی که در فایل روشن بودند، روشن بمانند</span></label>
+    <p class="help" style="margin:8px 0 14px">اگر انتخاب نکنید، همه خاموش اضافه می‌شوند تا بعد از بررسی روشنشان کنید.</p>
+    <button class="btn pr">وارد کردن</button>
+  </form>
+</div>
+<script>(function(){var f=document.getElementById("bkf");if(f)f.addEventListener("change",function(){document.getElementById("bkn").textContent=f.files[0]?f.files[0].name:"فایلی انتخاب نشده"});var a=document.getElementById("bkAll");if(!a)return;var rows=document.querySelectorAll("#bkOut [name=ids]");a.addEventListener("change",function(){rows.forEach(function(r){r.checked=a.checked})});rows.forEach(function(r){r.addEventListener("change",function(){a.checked=[].every.call(rows,function(x){return x.checked})})})})()</script>
+{% elif tab == 'update' %}
+{% if not upd_ok %}<div class="g pad" style="max-width:640px"><h2>به‌روزرسانی</h2><p class="warnbox">به‌روزرسانگر روی سرور نصب نیست. یک‌بار روی سرور این دستور را اجرا کنید:</p><bdi class="ltr code">bash deploy/install-updater.sh</bdi></div>
+{% else %}
+<div class="grid two bk-grid">
+  <form method="post" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="upd_save">
+    <h2>منبع به‌روزرسانی</h2><p class="help" style="margin-bottom:12px">مخزن GitHub که فایل‌های خام برنامه در آن است.</p>
+    <div class="field"><label for="ur">آدرس مخزن</label><input id="ur" name="repo" dir="ltr" value="{{ upd.repo }}" placeholder="https://github.com/نام/مخزن" required autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="ub">شاخه</label><input id="ub" name="branch" dir="ltr" value="{{ upd.branch|default:'main' }}" autocomplete="off"></div>
+    <div class="field"><label for="ut">توکن دسترسی {% if upd.has_token %}<span class="tag ok">ذخیره شده</span>{% endif %}</label><input id="ut" name="token" type="password" dir="ltr" autocomplete="new-password" placeholder="{% if upd.has_token %}برای تغییر، توکن جدید را وارد کنید{% else %}فقط برای مخزن خصوصی{% endif %}"><span class="help">توکن فقط‌خواندنی (Contents: Read). روی سرور ذخیره می‌شود و دوباره نمایش داده نمی‌شود.</span></div>
+    {% if upd.has_token %}<label class="bk-all"><input type="checkbox" name="clear_token" value="1"><span>توکن ذخیره‌شده پاک شود</span></label>{% endif %}
+    <div class="actions"><button class="btn pr">ذخیره</button></div>
+  </form>
+  <div class="g pad" id="upd" data-url="{% url 'update_state' %}">
+    <h2>وضعیت</h2>
+    <dl class="kv"><div><dt>نسخهٔ نصب‌شده</dt><dd id="uInst"><bdi class="ltr">{{ upd.installed|default:"—"|slice:":10" }}</bdi>{% if upd.installed_subject %} · {{ upd.installed_subject }}{% endif %}</dd></div>
+    <div><dt>آخرین نسخه در GitHub</dt><dd id="uRem"><bdi class="ltr">{{ upd.remote|default:"—"|slice:":10" }}</bdi>{% if upd.remote_subject %} · {{ upd.remote_subject }}{% endif %}</dd></div></dl>
+    <p id="uMsg" class="upd-msg {% if upd.ok == False %}bad{% elif upd.ok %}good{% endif %}" role="status">{{ upd.msg|default:"برای دیدن نسخهٔ جدید، «بررسی» را بزنید." }}</p>
+    <pre id="uLog" class="upd-log" dir="ltr" {% if not upd.log %}hidden{% endif %}>{% for l in upd.log %}{{ l }}
+{% endfor %}</pre>
+    <div class="actions upd-acts">
+      <form method="post">{% csrf_token %}<input type="hidden" name="act" value="upd_check"><button class="btn" id="uCheck">بررسی نسخهٔ جدید</button></form>
+      <form method="post" onsubmit="return confirm('به‌روزرسانی انجام شود؟ پنل چند دقیقه در دسترس نیست. قبل از آن از پایگاه داده پشتیبان گرفته می‌شود.')">{% csrf_token %}<input type="hidden" name="act" value="upd_apply"><button class="btn pr" id="uApply">به‌روزرسانی</button></form>
+      {% if upd.backups %}<form method="post" onsubmit="return confirm('به آخرین نسخهٔ قبل از به‌روزرسانی برگردیم؟ داده‌ها و کمپین‌های بعد از آن پشتیبان همان نسخه نیست.')">{% csrf_token %}<input type="hidden" name="act" value="upd_rollback"><button class="btn danger-solid" id="uBack">بازگشت به نسخهٔ قبل</button></form>{% endif %}
+    </div>
+    {% if upd.backups %}<p class="help" style="margin-top:12px">پشتیبان‌های خودکار: {% for b in upd.backups %}<bdi class="ltr">{{ b.name }}</bdi>{% if not forloop.last %}، {% endif %}{% endfor %}</p>{% endif %}
+  </div>
+</div>
+<script>(function(){var box=document.getElementById("upd");if(!box)return;var busy={fetching:1,checking:1,backup:1,building:1,restarting:1,verifying:1,rollback:1},t=null,was="";
+function ui(j){var m=document.getElementById("uMsg"),l=document.getElementById("uLog");if(j.msg)m.textContent=j.msg;m.className="upd-msg "+(j.ok===false?"bad":j.ok?"good":"");
+if(j.log&&j.log.length){l.hidden=false;l.textContent=j.log.join("\n");l.scrollTop=l.scrollHeight}
+var b=!!busy[j.phase];box.querySelectorAll("button").forEach(function(x){x.disabled=b});return b}
+function poll(){fetch(box.dataset.url,{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j){t=setTimeout(poll,4000);return}var b=ui(j);if(was&&!b&&j.phase!==was){location.reload();return}was=b?j.phase:"";t=setTimeout(poll,b?2500:12000)}).catch(function(){t=setTimeout(poll,5000)})}
+poll()})()</script>
+{% endif %}
+{% else %}
+<div class="grid accs">
+  <div class="g pad acc"><h3>اینستاگرام <span class="cnt">{{ by.ig|length|fa }} از {{ LIMITS.ig|fa }}</span></h3>
+    <p class="muted" style="font-size:13px">فقط اکانت حرفه‌ای (بیزنس یا کریتور)</p>
+    {% for a in by.ig %}<div class="slot"><span class="dot {% if a.active %}ok{% else %}err{% endif %}"></span><bdi style="flex:1">{{ a.username|default:a.external_id }}{% if not a.active %} <span class="tag err">نیاز به اتصال مجدد</span>{% endif %}</bdi>{% if not a.active and zernio_ok %}<a class="btn sm pr" href="{% url 'connect' 'instagram' %}?re={{ a.pk }}" target="_blank" rel="noopener" data-connect>اتصال مجدد</a>{% endif %}
+      <form method="post" action="{% url 'account_remove' a.pk %}" class="inline" onsubmit="return confirm('این اکانت جدا شود؟')">{% csrf_token %}<button class="btn sm ghost danger">جدا کردن</button></form></div>{% endfor %}
+    {% if by.ig|length < LIMITS.ig %}{% if zernio_ok %}<a class="btn pr" style="margin-top:14px;width:100%" href="{% url 'connect' 'instagram' %}" target="_blank" rel="noopener" data-connect>اتصال اینستاگرام (در صفحهٔ جدید)</a>
+    {% else %}<form method="post" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="act" value="zernio_key"><div class="field"><label for="zk">کلید API زرنیو</label><input id="zk" name="key" type="password" dir="ltr" autocomplete="off" required></div><button class="btn pr" style="width:100%">ذخیره کلید</button></form>{% endif %}{% endif %}
+  </div>
+  <div class="g pad acc"><h3>واتس‌اپ <span class="cnt">{{ by.wa|length|fa }} از ۱</span></h3>
+    <p class="muted" style="font-size:13px">اتصال با اسکن QR از گوشی</p>
+    <div hx-get="{% url 'wa_status' %}" hx-trigger="load, every 4s" hx-swap="innerHTML">{% include "_wa.html" %}</div>
+    <form method="post" action="{% url 'wa_reconnect' %}" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="next" value="/settings/?tab=connect"><button class="btn" style="width:100%">اتصال مجدد و QR جدید</button></form>
+  </div>
+  <div class="g pad acc"><h3>تلگرام <span class="cnt">{{ by.tg|length|fa }} از ۱</span></h3>
+    <p class="muted" style="font-size:13px">ربات خودتان از BotFather</p>
+    {% for a in by.tg %}<div class="slot"><span class="dot ok"></span><bdi class="ltr" style="flex:1">@{{ a.username }}</bdi>
+      <form method="post" action="{% url 'account_remove' a.pk %}" class="inline" onsubmit="return confirm('این ربات جدا شود؟')">{% csrf_token %}<button class="btn sm ghost danger">جدا کردن</button></form></div>
+    {% empty %}<form method="post" action="{% url 'telegram' %}" style="margin-top:12px">{% csrf_token %}<div class="field"><label for="tg">توکن ربات</label><input type="text" id="tg" name="tg_token" dir="ltr" placeholder="123456:ABC…" autocomplete="off" required></div><button class="btn pr" style="width:100%">اتصال تلگرام</button></form>{% endfor %}
+  </div>
+</div>
+{% endif %}
+<script>(function(){var done=false,go=function(){if(done)return;done=true;location.reload()};
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-connect]");if(a){a.classList.add("busy");a.textContent="در انتظار پایان اتصال در صفحهٔ دیگر…"}});
+try{var c=new BroadcastChannel("pg_connect");c.onmessage=go}catch(e){}addEventListener("storage",function(e){if(e.key==="pg_connect_done")go()});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&document.querySelector("[data-connect].busy"))fetch("/accounts/status/",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){var n=document.querySelectorAll(".acc .slot .dot.ok").length;if(j.ig.length!==n)go()})})})()</script>
+{% endblock %}

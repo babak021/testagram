@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}{% if wa_page %}واتس‌اپ{% else %}صندوق پیام{% endif %}{% endblock %}
+{% block content %}
+{% if wa_page %}<div class="top"><div><h1>واتس‌اپ</h1><p class="sub">آینهٔ کامل واتس‌اپ شما؛ پیام‌های گوشی و پنل با هم همگام‌اند</p></div></div>
+{% include "_wa_nav.html" %}{% if wa_down %}<p class="ix-note warn" role="status">واتس‌اپ فعلاً متصل نیست؛ پیام‌های ذخیره‌شده دیده می‌شوند ولی پیام تازه نمی‌آید و ارسال انجام نمی‌شود. اتصال از «تنظیمات ← اتصال‌ها».</p>{% endif %}{% else %}<div class="top"><div><h1>صندوق پیام</h1><p class="sub">گفتگوی دستی با مخاطب‌ها در همهٔ پیام‌رسان‌ها</p></div></div>
+<nav class="seg tabs camp-sec" style="--sc:#DC2626" aria-label="پیام‌رسان">{% for k, l in platforms %}<a href="{% url 'inbox_tab' k 'dm' %}" class="{% if p == k %}on{% endif %}" {% if p == k %}aria-current="page"{% endif %}><span>{{ l }}{% with n=p_total|dictget:k %}{% if n %} <b class="num">{{ n|fa }}</b>{% endif %}{% endwith %}</span></a>{% endfor %}</nav>
+{% if groups|length > 1 %}<div class="camp-bar"><nav class="seg tabs" style="--sc:#DC2626" aria-label="نوع پیام">{% for k, l in groups %}{% with key=p|add:"_"|add:k %}<a href="{% url 'inbox_tab' p k %}" class="{% if g == k %}on{% endif %}" {% if g == k %}aria-current="page"{% endif %}><span>{{ l }}{% if counts|dictget:key %} <b class="num">{{ counts|dictget:key|fa }}</b>{% endif %}</span></a>{% endwith %}{% endfor %}</nav></div>{% endif %}{% endif %}
+<div class="ix p-{{ p }} g-{{ g }}">
+  <aside class="g ix-list">
+    <form method="get" class="ix-search" action="{{ u.chat }}{% if c %}{{ c.pk }}/{% endif %}">
+      <input type="search" name="q" value="{{ q }}" placeholder="جستجو در نام و متن…" aria-label="جستجو" autocomplete="off" class="ix-q">
+      <label class="ix-sw"><input type="checkbox" name="unread" value="1" {% if only %}checked{% endif %} onchange="this.form.submit()"><i></i><span>فقط خوانده‌نشده</span></label>
+    </form>
+    <div class="ix-rows" id="ixRows" hx-get="{{ u.list }}?{{ qs }}{% if c %}&amp;sel={{ c.pk }}{% endif %}" hx-trigger="every 8s" hx-swap="innerHTML">{% include "_ix_list.html" with sel=c.pk %}</div>
+  </aside>
+  <section class="g ix-chat">
+    {% if c %}
+    <header class="ix-head"><span class="av">{{ c.account|badge }}</span>
+      <div class="who"><b><bdi>{{ c.label }}</bdi></b><small>{% if c.phone %}<bdi class="ltr">{{ c.phone }}</bdi> · {% endif %}{% if c.opted_out %}لغو اشتراک کرده{% elif c.human %}ربات برای این مخاطب خاموش است{% else %}ربات فعال است{% endif %}</small></div>
+      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="act" value="toggle_human"><button class="btn sm {% if c.human %}pr{% endif %}">{% if c.human %}روشن‌کردن ربات{% else %}توقف ربات و پاسخ دستی{% endif %}</button></form></header>
+    {% if p == "ig" and g != "comment" and not window_open %}<p class="ix-note warn">پنجرهٔ ۲۴ ساعتهٔ اینستاگرام بسته شده؛ پاسخ دستی با برچسب «نمایندهٔ انسانی» تا ۷ روز بعد از آخرین پیام ارسال می‌شود.</p>
+    {% elif p == "ig" and g != "comment" and window_h < 4 %}<p class="ix-note warn">فقط حدود {{ window_h|fa }} ساعت تا بسته‌شدن پنجرهٔ ۲۴ ساعته مانده است.</p>{% endif %}
+    <div class="ix-msgs" id="ixMsgs" hx-get="{{ u.chat }}{{ c.pk }}/messages/" hx-trigger="every 5s" hx-swap="innerHTML">{% include "_ix_msgs.html" %}</div>
+    <form method="post" class="ix-compose" id="ixForm">{% csrf_token %}<input type="hidden" name="act" value="reply">
+      {% if g == "comment" %}<div class="ix-mode" role="radiogroup" aria-label="نوع پاسخ"><label><input type="radio" name="mode" value="public" checked><span>پاسخ عمومی زیر کامنت</span></label><label><input type="radio" name="mode" value="private"><span>پیام خصوصی در دایرکت</span></label><small class="ix-hint" id="ixHint">همه زیر پست می‌بینند</small></div>
+        {% if last_comment %}<input type="hidden" name="comment_id" value="{{ last_comment.comment_id }}"><p class="ix-target"><b>پاسخ به این کامنت:</b> <bdi dir="auto">{{ last_comment.text|truncatechars:90 }}</bdi></p>{% else %}<p class="ix-note warn">کامنتی برای پاسخ‌دادن نیست.</p>{% endif %}{% endif %}
+      <div class="row"><textarea name="text" maxlength="1000" rows="1" required placeholder="{% if g == 'comment' %}پاسخ به آخرین کامنت…{% else %}پاسخ دستی (ربات برای این گفتگو متوقف می‌شود)…{% endif %}" aria-label="متن پاسخ"></textarea><button class="btn pr ix-send">{% if g == "comment" %}ارسال زیر کامنت{% else %}ارسال{% endif %}</button></div>
+    </form>
+    {% else %}<div class="ix-empty"><svg viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/></svg><b>یک گفتگو را انتخاب کنید</b><span>پاسخ دستی شما بلافاصله و بدون تأخیر انسانی ارسال می‌شود.</span></div>{% endif %}
+  </section>
+</div>
+<script>(function(){var m=document.getElementById('ixMsgs');if(m){m.scrollTop=m.scrollHeight;document.body.addEventListener('htmx:afterSwap',function(e){if(e.target===m){var n=m.scrollHeight-m.scrollTop-m.clientHeight<140;if(n)m.scrollTop=m.scrollHeight}})}
+var f=document.getElementById('ixForm');if(f){f.querySelectorAll('[name=mode]').forEach(function(r){r.addEventListener('change',function(){var h=document.getElementById('ixHint'),b=f.querySelector('.btn.pr');if(h)h.textContent=r.value==='private'?'فقط خود فرد در دایرکت می‌بیند':'همه زیر پست می‌بینند';if(b)b.textContent=r.value==='private'?'ارسال در دایرکت':'ارسال زیر کامنت'})});var t=f.querySelector('textarea');t.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(t.value.trim())f.requestSubmit()}});t.addEventListener('input',function(){t.style.height='auto';t.style.height=Math.min(t.scrollHeight,140)+'px'})}})()</script>
+{% endblock %}

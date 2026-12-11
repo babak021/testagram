@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load ui static %}
+{% block title %}داشبورد{% endblock %}
+{% block content %}
+<div class="top"><div><h1>داشبورد</h1><p class="sub">وضعیت امروز همهٔ بخش‌ها</p></div></div>
+
+<div class="dkpi">
+  <div class="g kpi" style="--c:var(--c-camp)"><small>پاسخ‌های امروز</small><b class="num">{{ sent_today|fa }}<em>پاسخ</em></b>
+    <span class="d {% if delta > 0 %}up{% elif delta < 0 %}dn{% endif %}">{% if delta %}<bdi class="ltr">{% if delta > 0 %}+{% endif %}{{ delta|fa }}</bdi> نسبت به دیروز{% else %}مثل دیروز{% endif %}</span></div>
+  <div class="g kpi" style="--c:var(--c-sched)"><small>در صف ارسال</small><b class="num">{{ queued|fa }}<em>پیام</em></b><span class="d">با تأخیر انسانی</span></div>
+  <div class="g kpi" style="--c:var(--c-tg)"><small>مخاطب‌های امروز</small><b class="num">{{ new_contacts|fa }}<em>نفر</em></b><span class="d">پیام یا کامنت داده‌اند</span></div>
+  <div class="g kpi" style="--c:var(--c-an)"><small>ریچ ۷ روز اخیر</small><b class="num">{{ week_reach|fa }}<em>نفر</em></b><span class="d">{{ week_posts|fa }} پست منتشرشده</span></div>
+</div>
+
+<div class="dtiles">
+  <a class="dtile" style="--c:var(--c-camp)" href="{% url 'rule_posts' %}"><div class="md"><img src="{% static 'img/campaign.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if rules_n %}ok{% else %}off{% endif %}">{{ rules_n|fa }} فعال</span><div class="lb"><b><i></i>کمپین</b><span>پاسخ خودکار دایرکت و کامنت</span></div></a>
+  <a class="dtile" style="--c:var(--c-sched)" href="{% url 'posts' %}"><div class="md"><img src="{% static 'img/schedule.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if sched_n %}ok{% else %}off{% endif %}">{{ sched_n|fa }} در انتظار</span><div class="lb"><b><i></i>زمان‌بندی</b><span>پست، اسلاید، ریلز، استوری و ترایل</span></div></a>
+  <a class="dtile" style="--c:var(--c-studio)" href="{% url 'studio' %}"><div class="md"><img src="{% static 'img/studio.webp' %}" alt="" loading="lazy"></div><span class="st-chip ok">آماده</span><div class="lb"><b><i></i>استودیو</b><span>ادیت ویدیو با انتقال و زیرنویس</span></div></a>
+  <a class="dtile" style="--c:var(--c-inbox)" href="{% url 'inbox' %}"><div class="md"><img src="{% static 'img/inbox.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if inbox_unread.0 %}ok{% else %}off{% endif %}">{% if inbox_unread.0 %}{{ inbox_unread.0|fa }} خوانده‌نشده{% else %}همه خوانده شد{% endif %}</span><div class="lb"><b><i></i>صندوق پیام</b><span>{% if inbox_unread.0 %}اینستاگرام {{ inbox_unread.1.ig|default:0|fa }} · واتس‌اپ {{ inbox_unread.1.wa|default:0|fa }} · تلگرام {{ inbox_unread.1.tg|default:0|fa }}{% else %}گفتگو با مخاطب‌ها در همهٔ پیام‌رسان‌ها{% endif %}</span></div></a>
+  <a class="dtile" style="--c:var(--c-crm)" href="{% url 'crm' %}"><div class="md"><img src="{% static 'img/crm.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if crm.2 %}warn{% elif crm.0 %}ok{% else %}off{% endif %}">{% if crm.2 %}{{ crm.2|fa }} پیگیری امروز{% elif crm.0 %}{{ crm.0|fa }} مشتری{% else %}هنوز مشتری‌ای نیست{% endif %}</span><div class="lb"><b><i></i>مشتریان</b><span>{% if crm.0 %}{{ crm.1|fa }} مشتری جدید در ۷ روز اخیر · {{ crm.0|fa }} نفر در کل{% else %}هر کسی پیام بدهد خودکار اینجا ثبت می‌شود{% endif %}</span></div></a>
+  <a class="dtile" style="--c:var(--c-an)" href="{% url 'analytics' %}"><div class="md"><img src="{% static 'img/analytics.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if ig_on %}ok{% else %}off{% endif %}">{% if ig_on %}متصل{% else %}بدون اکانت{% endif %}</span><div class="lb"><b><i></i>آنالیز</b><span>پیج، پست‌ها و راهکارها</span></div></a>
+  <a class="dtile{% if not wa_on %} dim{% endif %}" style="--c:var(--c-wa)" href="{% url 'whatsapp' %}"><div class="md"><img src="{% static 'img/whatsapp.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if wa_on %}ok{% else %}off{% endif %}">{% if wa_on %}متصل{% else %}متصل نیست{% endif %}</span><div class="lb"><b><i></i>واتس‌اپ</b><span>{% if wa_on %}نشست فعال است{% else %}برای اتصال وارد شوید{% endif %}</span></div></a>
+  <a class="dtile{% if not tg_on %} dim{% endif %}" style="--c:var(--c-tg)" href="{% url 'telegram' %}"><div class="md"><img src="{% static 'img/telegram.webp' %}" alt="" loading="lazy"></div><span class="st-chip {% if tg_on %}ok{% else %}off{% endif %}">{% if tg_on %}متصل{% else %}متصل نیست{% endif %}</span><div class="lb"><b><i></i>تلگرام</b><span>{% if tg_on %}ربات فعال است{% else %}برای اتصال وارد شوید{% endif %}</span></div></a>
+  <a class="dtile w2" style="--c:var(--c-set)" href="{% url 'settings' %}"><div class="lb"><b><i></i>تنظیمات</b><span>ادمین‌ها، اتصال‌ها، تقویم و رفتار انسانی</span><span class="chipline">{{ b.burst_size|fa }} پاسخ تا هر استراحت · سقف روزانه {{ b.daily_cap|fa }}</span></div><div class="md"><img src="{% static 'img/settings.webp' %}" alt="" loading="lazy"></div></a>
+</div>
+
+<div class="dsplit">
+  <div class="g pad">
+    <h2>آخرین پاسخ‌ها</h2>
+    <div class="rows">
+    {% for o in recent %}
+      <div class="row">
+        <span class="av">{{ o.contact.account|badge }}</span>
+        <div class="main"><bdi>{{ o.contact.label }}</bdi><small>{{ o.text|truncatechars:80 }}</small></div>
+        {% if o.status == "sent" %}<span class="tag ok">ارسال شد · {{ o.sent_at|rel }}</span>
+        {% elif o.status == "pending" %}<span class="tag acc">{{ o.due_at|rel }}</span>
+        {% elif o.status == "held" %}<span class="tag warn">نگه‌داشته</span>
+        {% else %}<span class="tag err">{{ o.get_status_display }}</span>{% endif %}
+      </div>
+    {% empty %}<div class="empty">هنوز پاسخی ارسال نشده</div>{% endfor %}
+    </div>
+  </div>
+  <div class="dside">
+    <div class="g pad">
+      <h2>اکانت‌ها</h2>
+      <div class="rows">
+      {% for a in accounts %}
+        <div class="row">
+          <span class="av">{{ a|badge }}</span>
+          <div class="main"><bdi><span class="dot {% if not a.active %}err{% elif a.rest_until and a.rest_until > now %}warn{% else %}ok{% endif %}"></span> {{ a.username|default:a.external_id }}</bdi>
+            <small>{% if not a.active %}غیرفعال{% elif a.rest_until and a.rest_until > now %}در حال استراحت تا {{ a.rest_until|hm }}{% else %}{{ a.sent_since_rest|fa }} از {{ b.burst_size|fa }} پاسخ تا استراحت بعدی{% endif %}</small></div>
+          <span class="tag {% if not a.active %}err{% elif a.rest_until and a.rest_until > now %}warn{% else %}ok{% endif %}">{% if not a.active %}غیرفعال{% elif a.rest_until and a.rest_until > now %}استراحت{% else %}فعال{% endif %}</span>
+        </div>
+      {% empty %}<div class="empty">اکانتی وصل نیست</div>{% endfor %}
+      </div>
+    </div>
+    <div class="g pad">
+      <h2>انتشارهای بعدی</h2>
+      <div class="rows">
+      {% for p in upcoming %}
+        <div class="row"><span class="av">{{ p.get_type_display|slice:":1" }}</span><div class="main"><bdi dir="auto">{{ p.caption|slice:":90"|default:"بدون کپشن" }}</bdi><small>{{ p.due_at|rel }}</small></div><span class="tag">{{ p.get_type_display }}</span></div>
+      {% empty %}<div class="empty">چیزی زمان‌بندی نشده</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

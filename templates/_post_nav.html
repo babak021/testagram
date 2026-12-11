@@ -1,0 +1,4 @@
+{% load ui %}<nav class="seg tabs camp-sec" style="--sc:#D97706" aria-label="بخش زمان‌بندی">
+{% for k, l, n in ptabs %}  <a href="{% url 'posts' %}?type={{ k }}" class="{% if section == k %}on{% endif %}" {% if section == k %}aria-current="page"{% endif %}><span>{{ l }} <b>{{ n|fa }}</b></span></a>
+{% endfor %}  <a href="{% url 'post_new' %}" class="{% if section == 'schedule' %}on{% endif %}" {% if section == 'schedule' %}aria-current="page"{% endif %}><span>زمان‌بندی</span></a>
+</nav>

@@ -1,0 +1,81 @@
+# Hardening: code baked into images (no source bind-mount), non-root users, no-new-privileges,
+# all Linux capabilities dropped, DB on an internal-only network, only Caddy publishes a port.
+x-hard: &hard
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: direct
+      POSTGRES_USER: direct
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: ["pg:/var/lib/postgresql/data"]
+    networks: [dbnet]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "direct"]
+      interval: 5s
+      retries: 20
+
+  web:
+    <<: *hard
+    build: .
+    env_file: .env
+    command: sh -c "python manage.py migrate --noinput && python manage.py createcachetable && python manage.py collectstatic --noinput -v0 && gunicorn direct.wsgi -b 0.0.0.0:8000 -w 3 --timeout 180 --max-requests 2000 --access-logfile -"
+    volumes: ["static:/srv/static", "media:/srv/media", "./.update/ipc:/srv/update"]
+    networks: [dbnet, front]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    <<: *hard
+    build: .
+    env_file: .env
+    command: sh -c "sleep 10 && python manage.py runworker"
+    volumes: ["media:/srv/media"]
+    networks: [dbnet, front]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  wa:
+    <<: *hard
+    build: ./wa
+    environment:
+      WA_SECRET: ${WA_SECRET}
+      HOOK_URL: "http://web:8000/hooks/wa/"
+    volumes: ["wa_auth:/data"]
+    networks: [front]
+
+  caddy:
+    <<: *hard
+    image: caddy:2-alpine
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+      DEFAULT_SNI: ${DEFAULT_SNI:-localhost}
+    ports: ["${HOST_HTTP_PORT:-80}:80", "${HOST_HTTPS_PORT:-443}:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "static:/srv/static:ro", "media:/srv/media:ro", "caddy:/data"]
+    networks: [front]
+    depends_on: [web]
+
+networks:
+  dbnet:
+    internal: true
+  front: {}
+
+volumes:
+  pg: {}
+  static: {}
+  media: {}
+  caddy: {}
+  wa_auth: {}

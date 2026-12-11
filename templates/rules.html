@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}کمپین‌ها{% endblock %}
+{% block content %}
+<div class="top"><div><h1>کمپین‌ها</h1></div></div>
+{% include "_camp_nav.html" %}
+<div class="camp-bar">
+  <nav class="seg tabs" style="--sc:#DB2777" aria-label="نوع کمپین">{% for k, l, n in tabs %}<a href="?type={{ k }}" class="{% if k == tab %}on{% endif %}" {% if k == tab %}aria-current="page"{% endif %}><span>{{ l }} <b>{{ n|fa }}</b></span></a>{% endfor %}</nav>
+  <span class="spacer"></span>
+</div>
+{% if rules %}
+<div class="pgrid rl six">
+{% for r in rules %}<article class="pcard rcard{% if r.pk == saved %} just{% endif %}" id="r{{ r.pk }}">
+  <div class="rhead"><a class="rname" href="{% url 'rule_edit' r.pk %}">{{ r.name }}</a>{% if r.pk == saved %}<span class="tag ok">ذخیره شد</span>{% endif %}</div>
+  <div class="rtags"><span class="tag">{{ r.get_trigger_display }}</span>{% if r.voice %}<span class="tag" title="ویس دارد">ویس</span>{% endif %}{% if r.flow %}<span class="tag" title="جریان چندمرحله‌ای">{{ r.flow|length|fa }} مرحله</span>{% endif %}{% if r.require_follow %}<span class="tag acc">شرط فالو</span>{% endif %}</div>
+  <div class="t2"><span class="tag">{{ r.account|badge }}</span> <bdi>{{ r.account.username }}</bdi></div>
+  <div class="t2 rkw">{{ r.keywords|join:"، "|default:"هر پیامی"|truncatechars:48 }}</div>
+  <div class="pmeta"><span>اجرا: <b class="num">{{ r.hits|fa }}</b></span></div>
+  <div class="rsw" data-url="{% url 'rule_switch' r.pk %}" data-on="{{ r.active|yesno:'1,0' }}" data-until="{{ r.resume_at|date:'c' }}"></div>
+  <div class="racts"><a class="btn sm pr" href="{% url 'rule_edit' r.pk %}">ادیت</a>
+   <form method="post" action="{% url 'rule_delete' r.pk %}" onsubmit="return confirm('کمپین «{{ r.name|escapejs }}» حذف شود؟')">{% csrf_token %}<input type="hidden" name="type" value="{{ tab }}"><button class="btn sm danger ghost">حذف</button></form></div>
+</article>{% endfor %}
+</div>
+{% endif %}
+{% if not has_accounts %}<div class="warnbox" style="margin-top:16px">هنوز اکانتی وصل نیست. برای ذخیرهٔ کمپین، اول <a href="{% url 'settings' %}?tab=connect">یک اکانت وصل کنید</a>.</div>{% endif %}
+<script>
+(function(){
+  var CSRF='{{ csrf_token }}';
+  function fa(s){return String(s).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}
+  function h(t,a,k){var e=document.createElement(t);for(var i in a||{}){if(i==='class')e.className=a[i];else if(i==='text')e.textContent=a[i];else e.setAttribute(i,a[i])}(k||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
+  function left(iso){var m=Math.max(1,Math.round((new Date(iso)-Date.now())/60000));return m<60?fa(m)+' دقیقه':m<1440?fa(Math.round(m/60))+' ساعت':fa(Math.round(m/1440))+' روز'}
+  function send(td,mode,hrs){var fd=new FormData();fd.append('mode',mode);if(hrs)fd.append('hours',hrs);fd.append('csrfmiddlewaretoken',CSRF);
+    fetch(td.dataset.url,{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(j){if(!j.ok){alert(j.msg||'خطا');return}td.dataset.on=j.active?'1':'0';td.dataset.until=j.until||'';draw(td)}).catch(function(){alert('خطا در ارتباط')})}
+  function draw(td){
+    td.textContent='';var on=td.dataset.on==='1',u=td.dataset.until;
+    var b=h('button',{type:'button',class:'tgl'+(on?' on':''),role:'switch','aria-checked':String(on),'aria-label':'روشن یا خاموش کردن کمپین'},[h('i')]);
+    b.onclick=function(){send(td,on?'off':'on')};
+    var row=h('div',{class:'swr'},[b,h('span',{class:'swl',text:on?'روشن':(u?'خاموش · '+left(u)+' دیگر روشن می‌شود':'خاموش')})]);
+    td.appendChild(row);
+    if(on){var hr=h('input',{type:'number',min:'0.1',step:'any',inputmode:'decimal',placeholder:'ساعت','aria-label':'خاموش برای چند ساعت'});
+      var go=h('button',{type:'button',class:'btn sm ghost',text:'خاموش با تایمر'});
+      go.onclick=function(){if(!hr.value){hr.focus();return}send(td,'hours',hr.value)};
+      td.appendChild(h('div',{class:'swt'},[hr,go]))}
+  }
+  [].forEach.call(document.querySelectorAll('.rsw'),draw);
+  var j=document.querySelector('.rcard.just');if(j)j.scrollIntoView({block:'center'});
+})();
+</script>
+{% endblock %}

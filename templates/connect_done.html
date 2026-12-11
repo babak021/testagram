@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}اتصال اینستاگرام{% endblock %}
+{% block content %}
+<div class="cdone"><div class="g pad cd-card {% if ok %}ok{% else %}bad{% endif %}">
+  <div class="cd-ic" aria-hidden="true">{% if ok %}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg>{% else %}<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>{% endif %}</div>
+  <h1>{% if ok %}اتصال انجام شد{% else %}اتصال انجام نشد{% endif %}</h1>
+  <p>{{ text }}</p>
+  {% if ok and acc %}<div class="cd-acc">{% if acc.avatar %}<img src="{{ acc.avatar }}" alt="" referrerpolicy="no-referrer">{% endif %}<bdi dir="ltr">@{{ acc.username }}</bdi></div>{% endif %}
+  <div class="cd-act"><button type="button" class="btn pr" id="cdClose">بستن این صفحه و بازگشت به پنل</button>
+   <a class="btn" href="/settings/?tab=connect">{% if ok %}رفتن به تنظیمات{% else %}تلاش دوباره{% endif %}</a></div>
+  <small id="cdHint" hidden>اگر صفحه بسته نشد، آن را خودتان ببندید؛ پنل در صفحهٔ دیگر به‌روز شده است.</small>
+</div></div>
+<script>(function(){var ok={{ ok|yesno:"true,false" }};
+try{var c=new BroadcastChannel("pg_connect");c.postMessage({ok:ok});c.close()}catch(e){}try{localStorage.setItem("pg_connect_done",Date.now())}catch(e){}
+function closeIt(){window.close();setTimeout(function(){var h=document.getElementById("cdHint");if(h)h.hidden=false},400)}
+document.getElementById("cdClose").onclick=closeIt;
+if(ok)setTimeout(closeIt,3500)})()</script>
+{% endblock %}

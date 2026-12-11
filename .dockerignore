@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.git
+.hermes
+design
+wa/node_modules
+**/__pycache__
+*.pyc
+.update

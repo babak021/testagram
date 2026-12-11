@@ -1,0 +1,15 @@
+{% load ui %}
+<div class="g pausebar {% if b.paused %}paused{% endif %}">
+  <span class="switch {% if not b.paused %}on{% endif %}" aria-hidden="true"></span>
+  <div class="txt">
+    {% if b.paused %}پاسخ‌دهی متوقف است{% if b.pause_until %} تا {{ b.pause_until|hm }}{% endif %}. پیام‌های جدید در صف نگه داشته می‌شوند.
+    {% else %}پاسخ‌دهی فعال است{% endif %}
+    <small>ساعت کاری {{ b.work_start|time:"G:i"|fa }} تا {{ b.work_end|time:"G:i"|fa }} · تأخیر {{ b.delay_min_s|fa }} تا {{ b.delay_max_s|fa }} ثانیه</small>
+  </div>
+  <form method="post" action="{% url 'pause' %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+    {% if b.paused %}<button class="btn pr sm" name="for" value="resume">ادامهٔ پاسخ‌دهی</button>
+    {% else %}
+      <span class="seg"><span class="seglbl">توقف:</span><button class="btn sm" name="for" value="30">۳۰ دقیقه</button><button class="btn sm" name="for" value="120">۲ ساعت</button><button class="btn sm" name="for" value="">دستی</button></span>
+    {% endif %}
+  </form>
+</div>

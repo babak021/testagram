@@ -1,0 +1,3 @@
+{% load ui %}<nav class="seg tabs camp-sec" style="--sc:#9333EA" aria-label="بخش استودیو">
+{% for k, l, u in stabs %}  <a href="{{ u }}" class="{% if section == k %}on{% endif %}" {% if section == k %}aria-current="page"{% endif %}><span>{{ l }}</span></a>
+{% endfor %}</nav>

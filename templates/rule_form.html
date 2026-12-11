@@ -1,0 +1,333 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}{% if r %}ویرایش کمپین{% else %}ساخت کمپین{% endif %}{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" id="cmp" class="cmp mc" novalidate autocomplete="off">
+{% csrf_token %}
+<div class="top"><a class="btn sm back" href="{% if request.GET.media_id %}{% url 'rule_posts' %}{% else %}{% url 'rules' %}?type={{ tab }}{% endif %}">→ کمپین‌ها</a><div><h1>{% if r %}ویرایش کمپین{% else %}ساخت کمپین{% endif %}</h1></div></div>
+{% include "_camp_nav.html" with section=nav_section %}
+<p class="flash error" id="formErr" role="alert" hidden></p>
+<div class="mc-bar">
+  <div class="mc-name">{{ f.name }}</div>
+  <label class="check mc-on">{{ f.active }} <span>فعال</span></label>
+  <button class="btn pr">ذخیره</button>
+</div>
+{% if f.non_field_errors or f.name.errors or f.messages_t.errors or f.buttons_t.errors or f.flow_t.errors or f.public_t.errors %}<div class="flash error">{{ f.non_field_errors|join:" " }} {{ f.name.errors|join:" " }} {{ f.messages_t.errors|join:" " }} {{ f.public_t.errors|join:" " }} {{ f.buttons_t.errors|join:" " }} {{ f.flow_t.errors|join:" " }}</div>{% endif %}
+{% if not ig_ids and not f.fields.account.queryset.exists %}<div class="warnbox" style="margin-bottom:16px">هنوز اکانتی وصل نیست. فرم را می‌بینید، ولی برای ذخیره اول <a href="{% url 'settings' %}?tab=connect">یک اکانت وصل کنید</a>.</div>{% endif %}
+<div class="mc-grid">
+<div class="flow" id="flow">
+  <section class="node trig">
+    <header><i class="ico">⚡</i><b>وقتی…</b><span class="seg" role="radiogroup" aria-label="نوع کمپین">{% for v, l in f.ctype.field.choices %}<label><input type="radio" name="ctype" value="{{ v }}" {% if f.ctype.value == v or not f.ctype.value and v == tab %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</span></header>
+    <div class="body">
+      <div class="cols1"><div class="field"><label for="{{ f.account.id_for_label }}">{{ f.account.label }}</label><div class="accrow">{{ f.account }}<button type="button" class="btn sm" id="pickLoad">بارگذاری پست‌ها</button></div>{% for e in f.account.errors %}<span class="err">{{ e }}</span>{% endfor %}</div><div hidden>{{ f.trigger }}</div></div>
+      <div class="field" id="picker"><label for="{{ f.media_id.id_for_label }}">{{ f.media_id.label }}</label>
+        <div class="pick"><select id="pickSel" aria-label="انتخاب از لیست"><option value="">همهٔ پست‌ها</option></select></div>
+        {{ f.media_id }}<span class="help" id="pickHelp">خالی یعنی همهٔ پست‌ها. شناسهٔ پست‌های منتشرنشده هم در لیست دیده می‌شود</span>{% for e in f.media_id.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+      <div id="kwBox"><div class="field"><label for="{{ f.keywords_t.id_for_label }}">{{ f.keywords_t.label }}</label>{{ f.keywords_t }}{% for e in f.keywords_t.errors %}<span class="err">{{ e }}</span>{% endfor %}<span class="help">هر کلمه در یک خط. فقط وقتی کاربر یکی از این کلمه‌ها را بفرستد اجرا می‌شود</span></div>
+        <p class="help" style="margin:-6px 0 0">کلمات کلیدی خالی یعنی هر پیامی</p></div>
+    </div>
+  </section>
+  <div class="conn" id="gateConn"></div>
+  <section class="node gate" id="gateNode">
+    <header><i class="ico">♥</i><b>شرط فالو</b><small>اختیاری</small><button type="button" class="btn sm gate-tgl" id="gateTgl" aria-pressed="false">افزودن شرط فالو</button></header>
+    <div class="body gate-off" id="gateOffMsg"><span class="help" style="margin:0">پیام اصلی را فقط کسی می‌گیرد که پیج را فالو کرده باشد. فعال نیست.</span></div>
+    <div class="body" id="gateBody" hidden>
+      <div class="gate-branches">
+        <div class="gb ok"><b>بله، فالو دارد</b><span>مستقیم پیام اصلی را می‌گیرد</span></div>
+        <div class="gb no"><b>نه، فالو ندارد</b><span>درخواست فالو با دکمه، تا فالو کند</span></div>
+      </div>
+      <div class="field"><label>متن درخواست فالو (تا ۵ نسخه، تصادفی)</label><div id="gateAsk"></div></div>
+      <div class="field"><label>اگر دوباره زد و هنوز فالو نکرده بود (تا ۵ نسخه)</label><div id="gateAgain"></div></div>
+      <div class="cols2">
+        <div class="field"><label for="gProfile">دکمهٔ پروفایل</label><input type="text" id="gProfile" maxlength="20" placeholder="باز کردن پروفایل"></div>
+        <div class="field"><label for="gBtn">دکمهٔ تأیید</label><input type="text" id="gBtn" maxlength="20" placeholder="فالو کردم"></div>
+      </div>
+    </div>
+  </section>
+  <div class="conn"></div>
+  <section class="node pub" id="pubNode"><header><i class="ico">💬</i><b>ریپلی عمومی زیر کامنت</b><small>اختیاری</small></header><div class="body" id="pubBody"></div></section>
+  <div class="conn" id="pubConn"></div>
+  <section class="node msg"><header><i class="ico">✉</i><b>ارسال دایرکت</b></header><div class="body" id="rootBody"></div>
+    <div class="body vc"><div class="field" style="margin:0"><label for="{{ f.voice.id_for_label }}">پیام صوتی (حداکثر ۲ دقیقه)</label>
+      <div class="rec" id="rec">
+        <div class="rec-row">
+          <button type="button" class="btn sm" id="recBtn"><i class="recdot" aria-hidden="true"></i><span>ضبط با میکروفون</span></button>
+          <span class="rec-time" id="recT" hidden>۰۰:۰۰</span>
+          <span class="rec-or">یا</span>
+          <label class="btn sm ghost rec-up" for="{{ f.voice.id_for_label }}">انتخاب فایل صوتی</label>
+        </div>
+        <audio id="recAudio" controls hidden></audio>
+        <div class="rec-row" id="recAct" hidden><button type="button" class="btn sm ghost" id="recAgain">ضبط دوباره</button><button type="button" class="btn sm ghost danger" id="recDel">حذف ویس</button></div>
+      </div>
+      <input type="file" name="voice" id="{{ f.voice.id_for_label }}" accept="audio/*,.m4a,.aac,.mp3,.wav,.ogg,.opus,.mp4,.webm" class="rec-file">
+      <span class="help" id="recHelp">با ضبط یا فایل. بعد از متن ارسال می‌شود. حجم فایل محدودیتی ندارد، فقط مدت آن حداکثر ۲ دقیقه است{% if r and r.voice %} · ویس فعلی {{ r.voice_s|fa }} ثانیه است؛ با ویس جدید جایگزین می‌شود{% endif %}</span>{% for e in f.voice.errors %}<span class="err">{{ e }}</span>{% endfor %}</div></div>
+  </section>
+  <div id="branches"></div>
+  <div class="conn"></div>
+  <section class="node rem"><header><i class="ico">↺</i><b>اگر دوباره همین را فرستاد</b><small>فقط یک بار یادآوری می‌رود</small></header>
+    <div class="body"><span class="help hlp" style="margin-top:0">هر نفر فقط یک بار پیام اصلی را می‌گیرد. اگر دوباره کلمه را فرستاد یا کامنت گذاشت، یکی از این متن‌ها به‌عنوان یادآوری می‌رود، آن هم فقط یک بار</span><div id="remBody"></div></div>
+  </section>
+</div>
+<aside class="mc-side">
+  <div class="phone-wrap">
+    <div class="iph" aria-live="polite">
+      <i class="iph-btn l1"></i><i class="iph-btn l2"></i><i class="iph-btn r1"></i>
+      <div class="iph-screen">
+        <div class="iph-island"></div>
+        <div class="iph-status"><b id="pvClock">۹:۴۱</b><span class="iph-sig"><i></i><i></i><i></i><i></i><span class="iph-batt"></span></span></div>
+        <div class="iph-head"><span class="iph-back">‹</span><i class="iph-av" aria-hidden="true"></i><div><b id="pvName">پیج شما</b><small>اینستاگرام</small></div></div>
+        <div class="iph-body" id="pvBody"></div>
+        <div class="iph-input"><span>پیام…</span><i></i></div>
+        <div class="iph-home"></div>
+      </div>
+    </div>
+    <button type="button" class="btn sm ghost" id="pvReset" style="margin:12px auto 0;display:flex" hidden>بازگشت به ابتدا</button>
+    <button type="button" class="btn pr live" id="liveBtn"><i class="livedot"></i><span>اجرای زنده</span></button>
+    <p class="help live-help" id="liveHelp">کمپین را ذخیره کن، بعد می‌توانی با یک نفر از مخاطبان قبلی همین جریان را زنده امتحان کنی</p>
+  </div>
+</aside>
+</div>
+<div hidden>{{ f.messages_t }}{{ f.public_t }}{{ f.buttons_t }}{{ f.flow_t }}{{ f.reminder_t }}{{ f.gate_ask_t }}{{ f.gate_again_t }}{{ f.gate_profile }}{{ f.gate_btn }}<input type="checkbox" name="require_follow" id="id_require_follow" {% if f.require_follow.value %}checked{% endif %}></div>
+</form>
+{% if r %}
+<form id="testForm" method="post" action="{% url 'rule_test' r.pk %}">{% csrf_token %}</form>
+<form method="post" action="{% url 'rule_delete' r.pk %}" style="margin-top:16px" onsubmit="return confirm('این کمپین حذف شود؟')">{% csrf_token %}<button class="btn sm danger ghost">حذف کمپین</button></form>
+{% endif %}
+{{ init|json_script:"mc-init" }}
+<script>
+(function(){
+  var F=document.getElementById('cmp'),IG={{ ig_ids|safe }};
+  var INIT=JSON.parse(document.getElementById('mc-init').textContent)||{};
+  var T={post:['comment','live'],story:['story_reply','story_mention'],direct:['dm','welcome','default']};
+  var tr=F.querySelector('[name=trigger]'),acc=F.querySelector('[name=account]');
+  function q(n){return F.querySelector('[name='+n+']')}
+  if(!{{ r.pk|default:0 }})F.reset();  /* new campaign: start from the server's blank values, never from browser-restored fields */
+  function ctype(){return F.querySelector('[name=ctype]:checked').value}
+  function fa(s){return String(s).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}
+  function h(t,a,k){var e=document.createElement(t);for(var i in a||{}){if(i==='class')e.className=a[i];else if(i==='text')e.textContent=a[i];else e.setAttribute(i,a[i])}(k||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
+
+  /* ---- data model: variants + button tree ---- */
+  var SG=INIT.suggest||{},GT=INIT.gate||{ask:[],again:[]};
+  var G={on:!!q('require_follow').checked,ask:seed(GT.ask,'ask_follow'),again:seed(GT.again,'again_follow'),profile:GT.profile||'',btn:GT.btn||''};
+  function seed(v,k){return (v&&v.length)?v.slice():(SG[k]||['']).slice(0,5)}
+  var M={messages:seed(INIT.messages,'dm'),public:seed(INIT.public,'reply'),rem:seed(INIT.reminders,'reminder')};
+  function node(src){return {text:(src&&src.text)||'',buttons:((src&&src.buttons)||[]).map(function(b){return {title:b.title||'',url:b.url||'',next:null}})}}
+  var seen={};
+  function link(n){n.buttons.forEach(function(b){if(!b.url&&INIT.flow&&INIT.flow[b.title]&&!seen[b.title]){seen[b.title]=1;b.next=node(INIT.flow[b.title]);link(b.next)}})}
+  var root={buttons:(INIT.buttons||[]).map(function(b){return {title:b.title||'',url:b.url||'',next:null}})};
+  link(root);
+  var cur=root;
+
+  function variants(box,arr,label,ph,sk,cap){
+    cap=cap||1000;
+    box.textContent='';
+    arr.forEach(function(v,i){
+      var ta=h('textarea',{rows:3,placeholder:ph,'aria-label':label+' '+(i+1),maxlength:cap});ta.value=v;
+      var cnt=h('span',{class:'cnt'});function upd(){var n=ta.value.length;cnt.textContent=fa(n)+' / '+fa(cap);cnt.className='cnt'+(n>cap*0.9?' warn':'')}upd();
+      ta.oninput=function(){arr[i]=ta.value;upd();preview()};
+      var row=h('div',{class:'var'},[h('small',{text:arr.length>1?('متن '+fa(i+1)):label}),ta,cnt]);
+      if(arr.length>1){var x=h('button',{type:'button',class:'x','aria-label':'حذف نسخه'},[document.createTextNode('✕')]);x.onclick=function(){arr.splice(i,1);variants(box,arr,label,ph,sk,cap);preview()};row.appendChild(x)}
+      box.appendChild(row)});
+    var tools=h('div',{class:'vtools'});
+    if(arr.length<5){var a=h('button',{type:'button',class:'btn sm ghost add'},[document.createTextNode('+ متن دیگر ('+arr.length+'/5)')]);a.onclick=function(){arr.push('');variants(box,arr,label,ph,sk,cap);preview()};tools.appendChild(a)}
+    if(sk&&SG[sk]){var sg=h('button',{type:'button',class:'btn sm ghost add sug'},[document.createTextNode('✨ بازگرداندن متن‌های پیشنهادی')]);
+      sg.onclick=function(){var cur=arr.filter(function(x){return x.trim()});SG[sk].forEach(function(s){if(cur.length<5&&cur.indexOf(s)<0)cur.push(s)});arr.length=0;[].push.apply(arr,cur);variants(box,arr,label,ph,sk,cap);preview()};tools.appendChild(sg)}
+    box.appendChild(tools);
+    if(arr.length>=5)box.appendChild(h('small',{class:'help',text:'حداکثر ۵ نسخه'}));
+  }
+  function buttonsUI(n,onChange){
+    var box=h('div',{class:'btns'});
+    n.buttons.forEach(function(b,i){
+      var t=h('input',{type:'text',placeholder:'عنوان دکمه','aria-label':'عنوان دکمه',maxlength:20});t.value=b.title;
+      var u=h('input',{type:'url',dir:'ltr',placeholder:'لینک (خالی = مرحلهٔ بعد)','aria-label':'لینک دکمه'});u.value=b.url;
+      t.oninput=function(){b.title=t.value;preview();onChange(false)};
+      u.oninput=function(){b.url=u.value;if(b.url)b.next=null;else if(!b.next)b.next=node();preview()};
+      u.onchange=function(){onChange(true)};
+      var x=h('button',{type:'button',class:'x','aria-label':'حذف دکمه'},[document.createTextNode('✕')]);x.onclick=function(){n.buttons.splice(i,1);onChange(true)};
+      box.appendChild(h('div',{class:'btnrow'},[t,u,x]))});
+    if(n.buttons.length<3){var a=h('button',{type:'button',class:'btn sm ghost add'},[document.createTextNode('+ دکمه')]);a.onclick=function(){n.buttons.push({title:'',url:'',next:null});onChange(true)};box.appendChild(a)}
+    return box;
+  }
+  function render(){
+    variants(document.getElementById('pubBody'),M.public,'متن ریپلی','مثلاً: برایت دایرکت کردم ✅','reply',300);
+    variants(document.getElementById('remBody'),M.rem,'متن یادآوری','قبلاً برایت ارسال شده 😊','reminder',300);
+    variants(document.getElementById('gateAsk'),G.ask,'درخواست فالو','سلام {{name}}، اول فالو کن…','ask_follow',640);
+    variants(document.getElementById('gateAgain'),G.again,'یادآوری فالو','هنوز فالو نکردی…','again_follow',640);
+    var rb=document.getElementById('rootBody');rb.textContent='';
+    var vb=h('div');rb.appendChild(vb);variants(vb,M.messages,'متن دایرکت','سلام {{name}} 👋\nلیست قیمت برایت ارسال شد','dm',root.buttons.length?640:1000);
+    rb.appendChild(h('span',{class:'help hlp',text:'تا ۵ متن آماده است و قابل ویرایش؛ برای هر نفر یکی ارسال می‌شود. حداکثر ۱۰۰۰ حرف، یا ۶۴۰ حرف وقتی دکمه دارد'}));
+    rb.appendChild(buttonsUI(root,function(re){if(re)render();else{branches()}preview()}));
+    branches();preview();
+  }
+  function branches(){
+    var host=document.getElementById('branches');host.textContent='';
+    (function walk(n,into,depth){
+      n.buttons.forEach(function(b){
+        if(b.url||!b.next)return;
+        var ta=h('textarea',{rows:3,placeholder:'پیامی که با زدن این دکمه ارسال می‌شود','aria-label':'متن مرحلهٔ '+b.title});ta.value=b.next.text;ta.oninput=function(){b.next.text=ta.value;preview()};
+        var sgb=h('button',{type:'button',class:'btn sm ghost add sug'},[document.createTextNode('✨ پیشنهاد متن')]);sgb.onclick=function(){var s=SG.step||[];ta.value=s[Math.floor(Math.random()*s.length)]||'';b.next.text=ta.value;preview()};
+        var box=h('section',{class:'node step'},[h('header',{},[h('i',{class:'ico',text:'↳'}),h('b',{text:'اگر روی «'+(b.title||'دکمه')+'» زد'})]),h('div',{class:'body'},[ta,sgb,buttonsUI(b.next,function(re){if(re)branches();preview()})])]);
+        into.appendChild(h('div',{class:'conn'}));into.appendChild(box);
+        walk(b.next,into,depth+1)})
+    })(root,host,0);
+  }
+  function bub(txt,cls){return h('div',{class:'ib '+(cls||'out')},[document.createTextNode(txt)])}
+  function sub(s){return (s||'').replace(/\{\{name\}\}/g,'علی').replace(/\{\{username\}\}/g,'ali')}
+  function btnsBox(bs,onTap){var w=h('div',{class:'ibtns'});bs.forEach(function(b){var s=h('button',{type:'button',text:b.title||'دکمه'});if(onTap)s.onclick=function(){onTap(b)};w.appendChild(s)});return w}
+  function preview(){
+    var body=document.getElementById('pvBody');body.textContent='';
+    var c=ctype(),kw=(q('keywords_t').value.split('\n')[0]||'').trim();
+    document.getElementById('pvName').textContent=(acc.selectedOptions[0]&&acc.value)?acc.selectedOptions[0].textContent.replace(/^.*?\s/,''):'پیج شما';
+    /* what the visitor does */
+    if(cur===root){
+      if(c==='post')body.appendChild(h('div',{class:'ic'},[document.createTextNode('کامنت: '+(kw||'…'))]));
+      else if(c==='story')body.appendChild(h('div',{class:'ic'},[document.createTextNode(tr.value==='story_mention'?'منشن استوری':'پاسخ به استوری: '+(kw||'…'))]));
+      else body.appendChild(bub(kw||'سلام','in'));
+      if(c==='post'&&M.public[0]&&M.public[0].trim())body.appendChild(h('div',{class:'ir'},[h('b',{text:'پاسخ زیر کامنت'}),document.createTextNode(sub(M.public[0]))]));
+      if(G.on){
+        body.appendChild(bub(sub((G.ask[0]||'')||'اول فالو کن'),'out'));
+        var gb=[{title:document.getElementById('gProfile').value||'باز کردن پروفایل'},{title:document.getElementById('gBtn').value||'فالو کردم'}];
+        body.appendChild(btnsBox(gb));
+        body.appendChild(bub(document.getElementById('gBtn').value||'فالو کردم','in'));
+      }
+      var txt=M.messages[0]||'';
+      var parts=txt.split('\n---\n').filter(function(x){return x.trim()});
+      if(!parts.length)parts=['متن شما اینجا نمایش داده می‌شود'];
+      parts.forEach(function(p){body.appendChild(bub(sub(p)))});
+      if(q('voice').files.length||{{ r.voice_s|default:0 }})body.appendChild(h('div',{class:'iv'},[h('i'),h('u'),h('small',{text:'ویس'})]));
+      if(root.buttons.length)body.appendChild(btnsBox(root.buttons,function(b){if(b.next){cur=b.next;preview()}}));
+    }else{
+      body.appendChild(bub(sub(cur.text||'…')));
+      if(cur.buttons.length)body.appendChild(btnsBox(cur.buttons,function(b){if(b.next){cur=b.next;preview()}}));
+    }
+    body.scrollTop=body.scrollHeight;
+    document.getElementById('pvReset').hidden=(cur===root);
+  }
+  document.getElementById('pvReset').onclick=function(){cur=root;preview()};
+
+  /* ---- serialise on submit ---- */
+  function clean(s){return s.split('\n').map(function(l){return l.replace(/^(\s*)(-\s|\[)/,'$1\u200c$2')}).join('\n')}
+  function ttl(x){return String(x||'').replace(/[|\r\n\[\]]+/g,' ').replace(/\s+/g,' ').trim().slice(0,20)}
+  function btnLine(b){return ttl(b.title)+(b.url.trim()?' | '+b.url.trim():'')}
+  function fail(msg,el){var f=document.getElementById('formErr');f.textContent=msg;f.hidden=false;f.scrollIntoView({block:'center'});if(el&&el.focus)try{el.focus()}catch(x){}}
+  F.addEventListener('submit',function(e){
+    document.getElementById('formErr').hidden=true;
+    if(!q('name').value.trim()){e.preventDefault();return fail('نام کمپین را بنویسید',q('name'))}
+    if(!q('account').value){e.preventDefault();return fail('اکانت را انتخاب کنید',q('account'))}
+    if(!M.messages.some(function(x){return x.trim()})){e.preventDefault();return fail('متن دایرکت را بنویسید',document.querySelector('#rootBody textarea'))}
+    var titles={},flow=[],dup=null;
+    function key(t){return ttl(t).toLowerCase().replace(/[۰-۹]/g,function(c){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)}).replace(/[\u200c\u200f]/g,'')}
+    (function all(n){n.buttons.forEach(function(b){if(b.url||!ttl(b.title))return;var k=key(b.title);if(titles[k])dup=b.title;titles[k]=1;if(b.next)all(b.next)})})(root);
+    (function walk(n){n.buttons.forEach(function(b){
+      if(b.url||!b.next||!b.next.text.trim())return;
+      flow.push('['+ttl(b.title)+']\n'+clean(b.next.text.trim())+b.next.buttons.filter(function(x){return ttl(x.title)}).map(function(x){return '\n- '+btnLine(x)}).join(''));
+      walk(b.next)})})(root);
+    if(dup){e.preventDefault();return fail('عنوان دکمه‌ها باید یکتا و غیرخالی باشد: '+dup)}
+    q('messages_t').value=M.messages.filter(function(x){return x.trim()}).join('\n===\n');
+    q('public_t').value=M.public.filter(function(x){return x.trim()}).join('\n===\n');
+    q('buttons_t').value=root.buttons.filter(function(x){return ttl(x.title)}).map(btnLine).join('\n');
+    q('flow_t').value=flow.join('\n\n');
+    q('reminder_t').value=M.rem.filter(function(x){return x.trim()}).join('\n===\n');
+    var gOn=G.on&&q('account').selectedOptions[0]&&IG.indexOf(+q('account').value)>-1;
+    q('require_follow').checked=!!gOn;
+    q('gate_ask_t').value=G.ask.filter(function(x){return x.trim()}).join('\n===\n');
+    q('gate_again_t').value=G.again.filter(function(x){return x.trim()}).join('\n===\n');
+    q('gate_profile').value=document.getElementById('gProfile').value;q('gate_btn').value=document.getElementById('gBtn').value;
+  });
+
+  /* ---- voice: record in the browser or upload; both end up in the same file input ---- */
+  (function(){
+    var inp=q('voice'),btn=document.getElementById('recBtn'),tm=document.getElementById('recT'),au=document.getElementById('recAudio'),
+        act=document.getElementById('recAct'),hp=document.getElementById('recHelp'),box=document.getElementById('rec'),MAXS=120;
+    var HELP0=hp.textContent,rec=null,chunks=[],t0=0,tick=null,stream=null,url=null;
+    function mm(s){s=Math.floor(s);return fa2((s<600?'0':'')+Math.floor(s/60)+':'+(s%60<10?'0':'')+s%60)}
+    function fa2(s){return s.replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}
+    function say(m,bad){hp.textContent=m;hp.style.color=bad?'var(--err)':''}
+    function clear(){if(url)URL.revokeObjectURL(url);url=null;au.removeAttribute('src');au.hidden=true;act.hidden=true;tm.hidden=true;inp.value='';say(HELP0);preview()}
+    function show(file){
+      if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);au.src=url;au.hidden=false;act.hidden=false;
+      /* measure first: a long file is refused here, before a possibly huge upload */
+      var m=new Audio();m.preload='metadata';m.src=url;
+      m.onloadedmetadata=function(){
+        var d=m.duration;
+        if(isFinite(d)&&d>MAXS+0.5){inp.value='';au.hidden=true;say('این فایل '+fa2(String(Math.round(d)))+' ثانیه است؛ حداکثر ۲ دقیقه مجاز است',true);act.hidden=false;return}
+        say(isFinite(d)?('ویس آماده است · '+fa2(String(Math.round(d)))+' ثانیه'):'ویس آماده است');preview()};
+      m.onerror=function(){say('این فایل در مرورگر خوانده نشد؛ سرور آن را بررسی می‌کند');preview()};
+    }
+    inp.addEventListener('change',function(){if(inp.files.length)show(inp.files[0]);else clear()});
+    function stop(){if(rec&&rec.state!=='inactive')rec.stop()}
+    function done(){
+      clearInterval(tick);btn.classList.remove('on');btn.querySelector('span').textContent='ضبط با میکروفون';
+      if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+      var type=(rec&&rec.mimeType)||'audio/webm',ext=/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm';
+      if(!chunks.length)return;
+      var f=new File(chunks,'voice.'+ext,{type:type});
+      try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files}catch(e){say('مرورگر اجازهٔ پیوست ضبط را نمی‌دهد؛ فایل را دستی انتخاب کنید',true);return}
+      show(f);
+    }
+    btn.onclick=function(){
+      if(rec&&rec.state==='recording'){stop();return}
+      if(!navigator.mediaDevices||!window.MediaRecorder){say('این مرورگر ضبط را پشتیبانی نمی‌کند؛ فایل صوتی انتخاب کنید',true);return}
+      navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+        stream=s;chunks=[];rec=new MediaRecorder(s);
+        rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};rec.onstop=done;
+        clear();rec.start();t0=Date.now();tm.hidden=false;tm.textContent=mm(0);btn.classList.add('on');btn.querySelector('span').textContent='توقف ضبط';say('در حال ضبط… حداکثر ۲ دقیقه');
+        tick=setInterval(function(){var s=(Date.now()-t0)/1000;tm.textContent=mm(s);if(s>=MAXS)stop()},200);
+      }).catch(function(e){say(e&&e.name==='NotAllowedError'?'دسترسی به میکروفون داده نشد. از نوار آدرس مرورگر اجازه بدهید':'میکروفون پیدا نشد',true)});
+    };
+    document.getElementById('recAgain').onclick=function(){clear();btn.click()};
+    document.getElementById('recDel').onclick=clear;
+    window.addEventListener('beforeunload',function(){if(stream)stream.getTracks().forEach(function(t){t.stop()})});
+  })();
+
+  /* ---- follow gate node, add-bar, follow test ---- */
+  function showGate(){var n=document.getElementById('gateNode'),t=document.getElementById('gateTgl');
+    n.classList.toggle('on',!!G.on);document.getElementById('gateBody').hidden=!G.on;document.getElementById('gateOffMsg').hidden=!!G.on;
+    t.textContent=G.on?'✕ حذف شرط فالو':'♥ افزودن شرط فالو';t.setAttribute('aria-pressed',String(!!G.on));t.classList.toggle('danger',!!G.on)}
+  document.getElementById('gProfile').value=G.profile;document.getElementById('gBtn').value=G.btn;
+  document.getElementById('gateTgl').onclick=function(){
+    G.on=!G.on;
+    if(G.on){if(!G.ask.length)G.ask=[SG.ask_follow[0]];if(!G.again.length)G.again=[SG.again_follow[0]]}
+    render();showGate();
+    if(G.on)document.getElementById('gateNode').scrollIntoView({block:'nearest',behavior:'smooth'})};
+
+  /* ---- never show a previous campaign's leftovers: page restored from back/forward cache -> reload fresh ---- */
+  window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+
+  /* ---- live run ---- */
+  (function(){
+    var lb=document.getElementById('liveBtn'),lh=document.getElementById('liveHelp'),SAVED={{ r.pk|default:0 }};
+    var d=new Date();document.getElementById('pvClock').textContent=fa(d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes());
+    if(!SAVED){lb.disabled=true;return}
+    lh.textContent='همین جریان را برای آخرین مخاطبِ این اکانت می‌فرستد تا خودت زنده ببینی';
+    lb.onclick=function(){var f=document.getElementById('testForm');if(f&&confirm('پیام تست برای یک مخاطب قبلی ارسال شود؟'))f.submit()};
+  })();
+
+  /* ---- type/trigger visibility ---- */
+  function sync(){
+    var c=ctype();
+    [].forEach.call(tr.options,function(o){var ok=T[c].indexOf(o.value)>-1;o.hidden=!ok;o.disabled=!ok});
+    if(T[c].indexOf(tr.value)<0)tr.value=T[c][0];
+    var isc=(tr.value==='comment'||tr.value==='live');
+    document.getElementById('picker').hidden=!(c==='post');document.getElementById('pickLoad').hidden=!(c==='post');q('media_id').disabled=(c!=='post');
+    document.getElementById('pubNode').hidden=!isc;document.getElementById('pubConn').hidden=!isc;
+    document.getElementById('kwBox').hidden=(tr.value==='default'||tr.value==='welcome');
+    [].forEach.call(acc.options,function(o){if(!o.value)return;o.hidden=(c!=='direct'&&IG.indexOf(+o.value)<0)});
+    showGate();preview();
+  }
+  F.addEventListener('change',function(e){if(e.target.name==='ctype'||e.target.name==='trigger')sync();if(e.target.name==='voice')preview()});
+  F.addEventListener('input',function(e){if(e.target.name==='keywords_t')preview()});
+  document.getElementById('pickLoad').onclick=function(){
+    var id=acc.value,hp=document.getElementById('pickHelp'),sel=document.getElementById('pickSel');
+    if(!id||IG.indexOf(+id)<0){hp.textContent='اول یک اکانت اینستاگرام انتخاب کنید';return}
+    hp.textContent='در حال خواندن…';
+    fetch('{% url "content_list" 0 %}'.replace('/0/','/'+id+'/')+'?kind=post').then(function(r){return r.json()}).then(function(j){
+      sel.textContent='';sel.appendChild(h('option',{value:'',text:'همهٔ پست‌ها'}));
+      j.rows.forEach(function(x){sel.appendChild(h('option',{value:x.id,text:(x.published?'':'(منتشرنشده) ')+(x.title||'بدون متن')+' — '+x.id}))});
+      hp.textContent=j.error?('خطا: '+j.error):(j.rows.length?'یک پست را انتخاب کنید':'پستی پیدا نشد؛ شناسه را دستی بنویسید');
+    }).catch(function(){hp.textContent='خطا در ارتباط'});
+  };
+  document.getElementById('pickSel').onchange=function(){q('media_id').value=this.value};
+  render();sync();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+<script>
+document.querySelectorAll('.eye').forEach(function(b){b.addEventListener('click',function(){
+  var i=document.getElementById(b.dataset.for),show=i.type==='password';i.type=show?'text':'password';
+  b.classList.toggle('on',show);b.setAttribute('aria-label',show?'پنهان کردن رمز':'نمایش رمز');i.focus();});});
+</script>

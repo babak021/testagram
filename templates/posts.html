@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}زمان‌بندی{% endblock %}
+{% block content %}
+<div class="top"><div><h1>زمان‌بندی</h1></div></div>
+{% include "_post_nav.html" %}
+{% if posts %}
+<div class="pgrid pl">
+{% for p in posts %}<article class="pcard">
+  <div class="pthumb">{% if p.cover %}<img src="{{ p.cover }}" alt="">{% elif p.media.0 and p.media.0|slice:"-4:" == ".mp4" %}<video src="{{ p.media.0 }}#t=0.5" preload="metadata" muted playsinline></video>{% elif p.media.0 %}<img src="{{ p.media.0 }}" alt="">{% else %}<span class="pnone">پیش‌نمایش حذف شد</span>{% endif %}
+    <div class="pbadges"><span class="tag">{% if p.trial %}ریلز ترایل{% else %}{{ p.get_type_display }}{% endif %}</span>{% if p.trial %}<span class="tag">{% if p.graduation == "MANUAL" %}ارتقای دستی{% else %}ارتقای خودکار{% endif %}</span>{% endif %}{% if p.type == "carousel" %}<span class="tag">{{ p.media|length|fa }} فایل</span>{% endif %}</div></div>
+  <div class="t2">{% for a in p.accounts.all %}<bdi>{{ a.username }}</bdi> {% endfor %}</div>
+  <p class="ptitle">{{ p.caption|truncatechars:90|default:"بدون کپشن" }}</p>
+  <div class="pmeta"><span><bdi>{{ p.due_at|dd }}</bdi> <bdi>{{ p.due_at|hm }}</bdi></span>
+    {% if p.status == "published" %}<span class="tag ok">منتشر شد</span>{% elif p.status == "failed" %}<span class="tag err" title="{{ p.error }}">خطا</span>{% else %}<span class="tag acc">{{ p.due_at|rel }}</span>{% endif %}</div>
+  <div class="pacts">{% if p.status == "scheduled" %}<a class="btn sm pr" href="{% url 'post_edit' p.pk %}">ادیت</a>{% endif %}
+    <form method="post" action="{% url 'post_delete' p.pk %}" onsubmit="return confirm('{% if p.status == "scheduled" %}زمان‌بندی لغو و حذف شود؟{% else %}از فهرست حذف شود؟{% endif %}')">{% csrf_token %}<input type="hidden" name="next" value="/posts/?type={{ tab }}"><button class="btn sm ghost danger">{% if p.status == "scheduled" %}لغو{% else %}حذف{% endif %}</button></form></div>
+</article>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

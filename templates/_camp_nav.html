@@ -1,0 +1,6 @@
+<nav class="seg tabs camp-sec" style="--sc:#DB2777" aria-label="بخش کمپین">
+  <a href="{% url 'rule_posts' %}" class="{% if section == 'posts' %}on{% endif %}" {% if section == 'posts' %}aria-current="page"{% endif %}><span>پست‌ها</span></a>
+  <a href="{% url 'rules' %}?type=post" class="{% if section == 'campaigns' %}on{% endif %}" {% if section == 'campaigns' %}aria-current="page"{% endif %}><span>پست‌های کمپین‌دار</span></a>
+  <a href="{% url 'rule_new' %}?type=post" class="{% if section == 'create' %}on{% endif %}" {% if section == 'create' %}aria-current="page"{% endif %}><span>ایجاد کمپین</span></a>
+  <a href="{% url 'behavior' %}" class="{% if section == 'settings' %}on{% endif %}" {% if section == 'settings' %}aria-current="page"{% endif %}><span>تنظیمات</span></a>
+</nav>

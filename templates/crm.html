@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}مشتریان{% endblock %}
+{% block content %}
+<div class="top"><div><h1>مشتریان</h1><p class="sub">همهٔ کسانی که در اینستاگرام، واتس‌اپ و تلگرام با شما در تماس بوده‌اند</p></div></div>
+{% include "_crm_nav.html" with crm_tab="list" %}
+<div class="crm-stages">
+ <a href="{% url 'crm' %}" class="cs {% if not f.stage and not f.follow %}on{% endif %}" style="--k:#7C3AED"><b class="num">{{ total|fa }}</b><span>همه</span></a>
+ {% for k, l, n, col in stages %}<a href="?stage={{ k }}" class="cs {% if f.stage == k %}on{% endif %}" style="--k:{{ col }}"><b class="num">{{ n|fa }}</b><span>{{ l }}</span></a>{% endfor %}
+ <a href="?follow=1" class="cs {% if f.follow %}on{% endif %}" style="--k:#EF4444"><b class="num">{{ due|fa }}</b><span>پیگیری امروز</span></a>
+</div>
+<form method="get" class="g crm-filter">
+ <input type="search" name="q" value="{{ f.q }}" placeholder="جستجو: نام، نام کاربری، تلفن، ایمیل، شهر" aria-label="جستجو" class="ix-q">
+ <select name="p" aria-label="پلتفرم" onchange="this.form.submit()"><option value="">همهٔ پیام‌رسان‌ها</option>{% for k, l in plats %}<option value="{{ k }}" {% if f.p == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+ <select name="tag" aria-label="برچسب" onchange="this.form.submit()"><option value="">همهٔ برچسب‌ها</option>{% for t in all_tags %}<option value="{{ t }}" {% if f.tag == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+ {% if f.stage %}<input type="hidden" name="stage" value="{{ f.stage }}">{% endif %}{% if f.follow %}<input type="hidden" name="follow" value="1">{% endif %}
+ <button class="btn pr">جستجو</button>{% if qs %}<a class="btn" href="{% url 'crm' %}">پاک کردن فیلتر</a>{% endif %}
+</form>
+{% if rows %}
+<div class="g crm-tbl"><table>
+ <thead><tr><th>مشتری</th><th>پیام‌رسان</th><th>مرحله</th><th>برچسب‌ها</th><th>پیام‌ها</th><th>آخرین پیام</th><th></th></tr></thead>
+ <tbody>{% for r in rows %}{% with c=r.c %}<tr>
+  <td><a class="cn" href="{% url 'crm_one' c.pk %}"><span class="av">{{ c.label|slice:":1"|upper }}</span><span><b><bdi>{{ c.name|default:c.label }}</bdi></b><small dir="ltr">{% if c.username %}@{{ c.username }}{% elif c.phone %}{{ c.phone }}{% endif %}</small></span></a></td>
+  <td><span class="tag">{{ c.account|badge }}</span></td>
+  <td><span class="stg" style="--k:{% if r.stage == 'customer' %}#10B981{% elif r.stage == 'talking' %}#8B5CF6{% elif r.stage == 'interested' %}#F59E0B{% elif r.stage == 'lost' %}#9CA3AF{% else %}#3B82F6{% endif %}">{% for k, l, n, col in stages %}{% if k == r.stage %}{{ l }}{% endif %}{% endfor %}</span>{% if r.due %} <span class="tag err" title="موعد پیگیری رسیده">پیگیری</span>{% endif %}</td>
+  <td><div class="tg">{% for t in r.tags|slice:":3" %}<span class="tag">{{ t }}</span>{% empty %}<span class="t2">—</span>{% endfor %}</div></td>
+  <td class="num">{{ c.n|fa }}</td>
+  <td class="t2">{% if c.last %}{{ c.last|rel }}{% else %}—{% endif %}</td>
+  <td><a class="btn sm" href="{% url 'crm_one' c.pk %}">پرونده</a></td></tr>{% endwith %}{% endfor %}</tbody></table></div>
+{% if page.has_other_pages %}<nav class="crm-pg">{% if page.has_previous %}<a class="btn sm" href="?page={{ page.previous_page_number }}{% if qs %}&{{ qs }}{% endif %}">قبلی</a>{% endif %}<span>صفحهٔ {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>{% if page.has_next %}<a class="btn sm" href="?page={{ page.next_page_number }}{% if qs %}&{{ qs }}{% endif %}">بعدی</a>{% endif %}</nav>{% endif %}
+{% else %}<div class="g pad"><div class="empty">{% if qs %}مشتری‌ای با این فیلتر پیدا نشد.{% else %}هنوز مشتری‌ای ثبت نشده است. هر کسی که پیام یا کامنت بدهد خودکار اینجا می‌آید.{% endif %}</div></div>{% endif %}
+{% endblock %}

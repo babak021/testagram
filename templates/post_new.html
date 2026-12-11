@@ -1,0 +1,219 @@
+{% extends "base.html" %}{% load ui static %}
+{% block title %}ساخت زمان‌بندی{% if request.GET.from == 'studio' %}<script src="{% static 'js/studio-handoff.js' %}"></script>
+<script>(async function(){try{var b=await StudioHandoff.take();if(!b)return;var f=new File([b],'studio.mp4',{type:'video/mp4'}),dt=new DataTransfer();dt.items.add(f);var m=document.getElementById('media');m.files=dt.files;m.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){}})()</script>{% endif %}
+{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" id="pf" class="cmp mc">
+{% csrf_token %}
+<div class="top"><a class="btn sm back" href="{% url 'posts' %}?type={{ tab }}">→ بازگشت به لیست</a><div><h1 class="mc-title" id="ttl">زمان‌بندی</h1></div></div>
+{% include "_post_nav.html" %}
+<div class="mc-bar">
+  <span class="help" id="dueSum" aria-live="polite"></span>
+  <button class="btn pr" id="goBtn">ثبت زمان‌بندی</button>
+</div>
+{% if f.non_field_errors or f.accounts.errors or f.due_at.errors or f.caption.errors %}<div class="flash error">{{ f.non_field_errors|join:" " }} {{ f.accounts.errors|join:" " }} {{ f.due_at.errors|join:" " }} {{ f.caption.errors|join:" " }}</div>{% endif %}
+{% if not f.fields.accounts.queryset.exists %}<div class="warnbox" style="margin-bottom:16px">هنوز اکانت اینستاگرامی وصل نیست. <a href="{% url 'settings' %}?tab=connect">اتصال اکانت</a></div>{% endif %}
+<div class="mc-grid">
+<div class="flow">
+  <section class="node trig">
+    <header><i class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></i><b>چه چیزی؟</b>
+      <span class="seg" role="radiogroup" aria-label="نوع">{% for v, l in kinds %}<label><input type="radio" name="kind" value="{{ v }}" {% if kind0 == v %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</span></header>
+    <div class="body">
+      <p class="help" id="kindHelp" style="margin:0 0 10px"></p>
+      <div class="field"><label>{{ f.accounts.label }}</label>{{ f.accounts }}</div>
+    </div>
+  </section>
+  <div class="conn"></div>
+  <section class="node msg">
+    <header><i class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/></svg></i><b>محتوا</b></header>
+    <div class="body">
+      <div class="field"><label for="media" id="mlab">فایل‌ها</label>
+        <input type="file" id="media" name="media" required>
+        <span class="help" id="fhelp"></span><span class="err" id="ferr" hidden></span></div>
+      <div class="field" data-for="reel trial"><label for="cover">کاور <small>(اختیاری)</small></label>
+        <input type="file" id="cover" name="cover" accept="image/jpeg,image/png">
+        <span class="help">عکس عمودی ۹:۱۶ (پیشنهاد ۱۰۸۰×۱۹۲۰)، jpg یا png تا ۸ مگابایت. بعد از انتشار قابل تغییر نیست</span><span class="err" id="cerr" hidden></span></div>
+      <div class="field" data-for="reel trial" id="thumbRow"><label for="thumb_s">یا کاور از ثانیهٔ <small>(ویدیو)</small></label>
+        <input type="number" id="thumb_s" name="thumb_s" min="0" max="900" value="0" inputmode="numeric" style="max-width:120px;direction:ltr;text-align:center"></div>
+      <div class="field"><label for="{{ f.caption.id_for_label }}" id="clab">کپشن</label>{{ f.caption }}
+        <span class="cnt" id="ccnt"></span></div>
+    </div>
+  </section>
+  <div class="conn"></div>
+  <section class="node step" style="border-style:solid">
+    <header><i class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></i><b>زمان انتشار</b><small>به وقت تهران</small></header>
+    <div class="body">{{ f.due_at }}
+      <div class="when" role="group" aria-label="زمان انتشار">
+        <div class="field"><label for="dDay">روز</label><select id="dDay">{% for x in days %}<option value="{{ x|date:'Y-m-d' }}">{{ x|dd }}{% if forloop.first %} (امروز){% elif forloop.counter == 2 %} (فردا){% endif %}</option>{% endfor %}</select></div>
+        <div class="field"><label for="dHour">ساعت</label><select id="dHour"></select></div>
+        <div class="field"><label for="dMin">دقیقه</label><select id="dMin"></select></div>
+      </div>
+      <p class="help" id="dueHelp">حداقل ۱ ساعت و حداکثر {{ ahead|fa }} ساعت (۳ روز) آینده، با تعیین دقیق ساعت و دقیقه. فایل‌ها بعد از انتشار از سرور پاک می‌شوند</p></div>
+  </section>
+</div>
+<aside class="mc-side">
+  <div class="phone-wrap">
+    <div class="iph" aria-live="polite">
+      <i class="iph-btn l1"></i><i class="iph-btn l2"></i><i class="iph-btn r1"></i>
+      <div class="iph-screen ig" id="igScr">
+        <div class="iph-island"></div>
+        <div class="iph-status"><b>۹:۴۱</b><span class="iph-sig"><i></i><i></i><i></i><i></i><span class="iph-batt"></span></span></div>
+        <div class="ig-body" id="igBody"></div>
+        <div class="ig-nav" id="igNav"></div>
+        <div class="iph-home"></div>
+      </div>
+    </div>
+    <span class="seg ig-view" id="igView" role="radiogroup" aria-label="نمای پیش‌نمایش">
+      <label><input type="radio" name="igv" value="main" checked><span id="igvMain">پست</span></label>
+      <label><input type="radio" name="igv" value="grid"><span>پروفایل</span></label>
+    </span>
+  </div>
+</aside>
+</div>
+</form>
+<script>
+(function(){
+  var F=document.getElementById('pf'),m=document.getElementById('media'),help=document.getElementById('fhelp');
+  var cap=F.querySelector('[name=caption]'),due=F.querySelector('[name=due_at]'),dDay=document.getElementById('dDay'),dH=document.getElementById('dHour'),dM=document.getElementById('dMin'),goBtn=document.getElementById('goBtn');
+  var MIN=60,MAX={{ ahead }}*60,NOW=new Date('{{ now_l }}:00'),LOAD=Date.now();
+  function fa(s){return String(s).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}
+  function p2(n){return (n<10?'0':'')+n}
+  function kind(){return F.querySelector('[name=kind]:checked').value}
+  var MB=1048576;
+  /* limits per kind: [hint, accept, multiple, label, video MB, video seconds, limits line] */
+  var KH={post:['پست تکی: یک عکس (jpg یا png)','image/jpeg,image/png',false,'عکس',0,0,'عکس تا ۸ مگابایت'],
+          carousel:['اسلاید: ۲ تا ۲۰ عکس یا ویدیو، پشت‌سرهم','image/jpeg,image/png,video/mp4',true,'فایل‌ها (۲ تا ۲۰ عدد)',300,90,'هر عکس تا ۸ مگابایت · هر ویدیو تا ۳۰۰ مگابایت و ۹۰ ثانیه'],
+          reel:['ریلز: یک ویدیوی mp4 عمودی','video/mp4',false,'ویدیو (mp4)',300,900,'ویدیو تا ۳۰۰ مگابایت و ۱۵ دقیقه'],
+          story:['استوری: یک عکس یا ویدیو ۹:۱۶؛ لینک روی استوری از طریق API ممکن نیست','image/jpeg,image/png,video/mp4',false,'فایل استوری',100,60,'عکس تا ۸ مگابایت · ویدیو تا ۱۰۰ مگابایت و ۶۰ ثانیه'],
+          trial:['ریلز ترایل: اول به غیرفالوورها نشان داده می‌شود','video/mp4',false,'ویدیو (mp4)',300,900,'ویدیو تا ۳۰۰ مگابایت و ۱۵ دقیقه']};
+  function sync(){
+    var k=kind(),c=KH[k];
+    [].forEach.call(F.querySelectorAll('[data-for]'),function(e){e.hidden=e.dataset.for.split(' ').indexOf(k)<0});
+    document.getElementById('kindHelp').textContent=c[0];
+    m.accept=c[1];m.multiple=c[2];document.getElementById('mlab').textContent=c[3];
+    help.textContent=c[6];document.getElementById('ferr').hidden=true;
+    document.getElementById('clab').textContent=k==='story'?'متن داخلی (اختیاری)':'کپشن';
+    paintAll();
+  }
+    /* ---- Instagram preview (phone) ---- */
+  var pv={u:[],v:[],i:0,cover:''},view='main';
+  function esc(x){return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function si(p,s){return '<svg viewBox="0 0 24 24" width="'+(s||22)+'" height="'+(s||22)+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
+  var IC={heart:si('<path d="M12 20.5s-7.5-4.7-9.4-9.3A5.2 5.2 0 0 1 12 6.1a5.2 5.2 0 0 1 9.4 5.1c-1.9 4.6-9.4 9.3-9.4 9.3z"/>'),
+    cm:si('<path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.9A8.5 8.5 0 1 1 21 12z"/>'),
+    send:si('<path d="M21.5 3 10.5 14M21.5 3l-7 18-4-7-7-4z"/>'),bm:si('<path d="M6 3.5h12v17l-6-4.6-6 4.6z"/>'),
+    dots:si('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',20),
+    home:si('<path d="M3.5 10.5 12 3l8.5 7.5V21h-6v-6h-5v6h-6z"/>'),sr:si('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    plus:si('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>'),
+    reel:si('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M3.5 9h17M9 3.5l3 5.5M15 3.5l3 5.5"/><path d="m10.5 12.5 4 2.5-4 2.5z"/>'),
+    grid:si('<rect x="4" y="4" width="16" height="16"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>',20),
+    x:si('<path d="M6 6l12 12M18 6 6 18"/>',20),cam:si('<rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>'),
+    img:si('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/>',30)};
+  var PH={post:'عکس شما اینجا',carousel:'اسلایدها اینجا',reel:'ویدیوی ریلز اینجا',trial:'ویدیوی ریلز اینجا',story:'استوری شما اینجا'};
+  function user(){var c=F.querySelector('[name=accounts]:checked'),t=c?c.closest('label').textContent.trim().replace(/^اینستاگرام\s*/,''):'';return t||'your_page'}
+  function fmtCap(t,tags){t=esc(t);return tags?t.replace(/#[\w\u0600-\u06FF\u200c]+/g,'<span class="ig-tag">$&</span>'):t}
+  function thumbT(){return Math.max(0,+(document.getElementById('thumb_s')||{}).value||0)}
+  function med(i,opt){opt=opt||{};
+    if(!pv.u.length)return '<div class="ig-ph">'+IC.img+'<span>'+PH[kind()]+'</span></div>';
+    var n=i%pv.u.length,u=pv.u[n];
+    if(pv.v[n])return opt.still?'<video src="'+u+'#t='+(pv.cover?0.1:thumbT()||0.1)+'" preload="metadata" muted playsinline></video>':'<video src="'+u+'" '+(pv.cover&&opt.poster?'poster="'+pv.cover+'" ':'')+'muted loop playsinline autoplay></video>';
+    return '<img src="'+u+'" alt="">'}
+  function still(){return pv.cover?'<img src="'+pv.cover+'" alt="">':med(0,{still:1})}
+  function setFiles(fs){pv.u.forEach(function(u){URL.revokeObjectURL(u)});pv.u=[].map.call(fs,function(f){return URL.createObjectURL(f)});pv.v=[].map.call(fs,function(f){return f.type==='video/mp4'});pv.i=0;paintAll()}
+  function setCover(u){if(pv.cover)URL.revokeObjectURL(pv.cover);pv.cover=u;paintAll()}
+  function paintText(){
+    var u=esc(user()),t=cap.value;
+    [].forEach.call(document.querySelectorAll('#igBody .ig-u'),function(e){e.innerHTML='<bdi>'+u+'</bdi>'});
+    [].forEach.call(document.querySelectorAll('#igBody .ig-capt'),function(e){e.innerHTML=fmtCap(t,!e.classList.contains('plain'))});
+    [].forEach.call(document.querySelectorAll('#igBody .ig-capw'),function(e){e.hidden=!t.trim()})}
+  var NAV=function(a){return ['home','sr','plus','reel'].map(function(n){return '<span'+(a===n?' class="on"':'')+'>'+IC[n]+'</span>'}).join('')+'<span><i class="iph-av sm"></i></span>'};
+  function paintAll(){
+    var k=kind(),scr=document.getElementById('igScr'),body=document.getElementById('igBody'),nav=document.getElementById('igNav'),g=view==='grid'&&k!=='story';
+    var kk=k==='story'?'story':(k==='reel'||k==='trial')?'reel':'feed',dark=!g&&kk!=='feed';
+    document.getElementById('igvMain').textContent=kk==='story'?'استوری':kk==='reel'?'ریلز':'پست';
+    document.getElementById('igView').hidden=false;
+    if(k==='story'&&view==='grid'){view='main';F.querySelector('[name=igv][value=main]').checked=true}
+    F.querySelector('[name=igv][value=grid]').closest('label').hidden=k==='story';
+    scr.className='iph-screen ig'+(dark?' dark':'')+(!g&&kk==='story'?' story':'');
+    nav.innerHTML=NAV(g?'':kk==='reel'?'reel':'home');nav.className='ig-nav';
+    var h='';
+    if(g){
+      var tiles='';for(var i=0;i<8;i++)tiles+='<i class="ig-tile"></i>';
+      h='<div class="ig-top"><b class="ig-u"></b><span>'+IC.dots+'</span></div>'+
+        '<div class="ig-prof"><i class="iph-av big"></i><div class="ig-stats"><div><b>–</b><small>پست</small></div><div><b>–</b><small>دنبال‌کننده</small></div><div><b>–</b><small>دنبال‌شونده</small></div></div></div>'+
+        '<div class="ig-ptabs"><span class="on">'+IC.grid+'</span><span>'+IC.reel+'</span></div>'+
+        '<div class="ig-grid"><div class="ig-tile new"><b class="ig-sched">'+si('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',13)+'</b>'+(kk==='reel'?still():(pv.u.length?(pv.v[0]?med(0,{still:1}):'<img src="'+pv.u[0]+'" alt="">'):med(0)))+'</div>'+tiles+'</div>';
+    }else if(kk==='feed'){
+      var n=pv.u.length,car=k==='carousel'&&n>1,dots='';
+      if(car)for(var j=0;j<n&&j<8;j++)dots+='<i'+(j===pv.i?' class="on"':'')+'></i>';
+      h='<div class="ig-top"><b class="ig-logo">Instagram</b><span>'+IC.heart+IC.send+'</span></div>'+
+        '<div class="ig-hdr"><i class="ig-ring"><i class="iph-av"></i></i><b class="ig-u"></b><span>'+IC.dots+'</span></div>'+
+        '<div class="ig-media" id="igM">'+med(pv.i)+(car?'<span class="ig-count">'+(pv.i+1)+'/'+n+'</span>':'')+'</div>'+
+        '<div class="ig-acts"><span>'+IC.heart+IC.cm+IC.send+'</span><span class="ig-dts">'+dots+'</span><span>'+IC.bm+'</span></div>'+
+        '<div class="ig-likes">اولین نفری باشید که می‌پسندد</div>'+
+        '<p class="ig-cap ig-capw"><b class="ig-u"></b> <span class="ig-capt"></span></p><div class="ig-time">همین حالا</div>';
+    }else if(kk==='reel'){
+      h='<div class="ig-rmedia">'+med(0,{poster:1})+'</div>'+
+        '<div class="ig-rtop"><b>ریلز</b>'+IC.cam+'</div>'+(k==='trial'?'<span class="ig-trial">ریلز آزمایشی</span>':'')+
+        '<div class="ig-rside"><span>'+IC.heart+'<small>۰</small></span><span>'+IC.cm+'<small>۰</small></span><span>'+IC.send+'</span><span>'+IC.dots+'</span><i class="ig-aud"></i></div>'+
+        '<div class="ig-rbot"><div class="ig-ruser"><i class="iph-av"></i><b class="ig-u"></b><em>دنبال کردن</em></div><p class="ig-rcap ig-capt plain ig-capw"></p><div class="ig-song"><bdi>♪</bdi> صدای اصلی · <bdi class="ig-u"></bdi></div></div>';
+    }else{
+      h='<div class="ig-smedia">'+med(0)+'</div><div class="ig-sbar"><u><i></i></u></div>'+
+        '<div class="ig-shdr"><i class="iph-av"></i><b class="ig-u"></b><small>همین حالا</small><span class="sp"></span>'+IC.dots+IC.x+'</div>'+
+        '<div class="ig-scap ig-capt plain ig-capw"></div><div class="ig-sfoot"><span>ارسال پیام</span>'+IC.heart+IC.send+'</div>';
+    }
+    body.innerHTML=h;nav.hidden=!g&&kk==='story';paintText();
+    var mm=document.getElementById('igM');if(mm)mm.onclick=function(){if(pv.u.length>1&&k==='carousel'){pv.i=(pv.i+1)%pv.u.length;paintAll()}};
+    [].forEach.call(body.querySelectorAll('video[autoplay]'),function(v){v.play&&v.play().catch(function(){})});
+  }
+  document.getElementById('thumb_s').addEventListener('input',function(){if(!pv.cover)paintAll()});
+  /* ---- time: day + hour + minute -> due_at (Tehran wall clock), range 1h..72h checked live ---- */
+  for(var h=0;h<24;h++)dH.appendChild(new Option(fa(p2(h)),h));
+  for(var i=0;i<60;i++)dM.appendChild(new Option(fa(p2(i)),i));
+  function nowL(){return new Date(NOW.getTime()+(Date.now()-LOAD))}
+  function sel(){var p=dDay.value.split('-');return new Date(+p[0],p[1]-1,+p[2],+dH.value,+dM.value)}
+  function ymd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+  function setDue(d){dDay.value=ymd(d);dH.value=d.getHours();dM.value=d.getMinutes()}
+  function check(){
+    var diff=Math.round((sel()-nowL())/60000),ok=diff>=MIN&&diff<=MAX,box=document.getElementById('dueSum');
+    due.value=ymd(sel())+'T'+p2(+dH.value)+':'+p2(+dM.value);
+    if(diff<MIN)box.textContent='زمان انتشار باید حداقل ۱ ساعت بعد باشد';
+    else if(diff>MAX)box.textContent='حداکثر ۷۲ ساعت (۳ روز) آینده مجاز است';
+    else{var hh=Math.floor(diff/60),mm=diff%60;box.textContent='انتشار: '+(hh?fa(hh)+' ساعت ':'')+(mm?fa(mm)+' دقیقه ':'')+'دیگر'}
+    box.className='help '+(ok?'':'err');goBtn.disabled=!ok;return ok}
+  var init='{{ init_due }}';
+  var start=init?new Date(init.replace('T',' ').replace(/-/g,'/')):new Date(nowL().getTime()+90*60000);
+  if(!init)start.setMinutes(Math.ceil(start.getMinutes()/5)*5,0,0);
+  setDue(start);[dDay,dH,dM].forEach(function(e){e.addEventListener('change',check)});check();setInterval(check,30000);
+  F.addEventListener('submit',function(e){if(!check()){e.preventDefault();dDay.focus()}});
+  /* ---- caption: Instagram standard 2200 chars / 30 hashtags ---- */
+  var cc=document.getElementById('ccnt');
+  function capInfo(){var n=cap.value.length,t=(cap.value.match(/#[\w\u0600-\u06FF\u200c]+/g)||[]).length;
+    cc.textContent=fa(n)+' از ۲٬۲۰۰ حرف  |  '+fa(t)+' از ۳۰ هشتگ';cc.className='cnt'+(n>2000||t>25?' warn':'');
+    paintText()}
+  cap.setAttribute('maxlength','2200');cap.addEventListener('input',capInfo);capInfo();
+  function fileErr(fs){var c=KH[kind()],ext=function(f){return f.type==='video/mp4'};
+    for(var i=0;i<fs.length;i++){var f=fs[i];
+      if(ext(f)){if(!c[4])return 'پست تکی عکس است؛ برای ویدیو ریلز را انتخاب کنید';if(f.size>c[4]*MB)return 'ویدیو «'+f.name+'» بیشتر از '+fa(c[4])+' مگابایت است'}
+      else if(f.size>8*MB)return 'عکس «'+f.name+'» بیشتر از ۸ مگابایت است'}
+    return ''}
+  function durErr(f,cb){var c=KH[kind()];if(!f||f.type!=='video/mp4'||!c[5]){cb('');return}
+    var v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=function(){cb(isFinite(v.duration)&&v.duration>c[5]+0.5?'مدت ویدیو '+fa(Math.round(v.duration))+' ثانیه است؛ حداکثر '+(c[5]>=900?'۱۵ دقیقه':fa(c[5])+' ثانیه'):'')};v.onerror=function(){cb('')};v.src=URL.createObjectURL(f)}
+  var cv=document.getElementById('cover'),ce=document.getElementById('cerr'),tr=document.getElementById('thumbRow');
+  cv.addEventListener('change',function(){var f=cv.files[0];ce.hidden=true;tr.style.opacity=1;
+    if(!f){setCover('');return}
+    if(!/^image\/(jpeg|png)$/.test(f.type)||f.size>8*MB){cv.value='';setCover('');ce.textContent='کاور باید jpg یا png و حداکثر ۸ مگابایت باشد';ce.hidden=false;return}
+    tr.style.opacity=.45;setCover(URL.createObjectURL(f))});
+  m.addEventListener('change',function(){
+    var fe=document.getElementById('ferr'),e=fileErr(m.files);
+    if(e){m.value='';setFiles([]);fe.textContent=e;fe.hidden=false;sync();return}fe.hidden=true;
+    var fs=m.files;if(!fs.length){setFiles([]);sync();return}
+    durErr(fs[0],function(msg){if(msg){m.value='';setFiles([]);fe.textContent=msg;fe.hidden=false;sync()}});
+    if(kind()==='carousel'&&(fs.length<2||fs.length>20)){help.textContent='اسلاید ۲ تا ۲۰ فایل می‌خواهد (الان '+fa(fs.length)+')'}else help.textContent=fa(fs.length)+' فایل انتخاب شد';
+    setFiles(fs);
+  });
+  F.addEventListener('change',function(e){if(e.target.name==='kind')sync();if(e.target.name==='accounts')paintText();if(e.target.name==='igv'){view=e.target.value;paintAll()}});
+  sync();
+})();
+</script>
+{% endblock %}

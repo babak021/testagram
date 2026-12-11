@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}پروندهٔ مشتری{% endblock %}
+{% block content %}
+<div class="top"><div><h1><bdi>{{ c.name|default:c.label }}</bdi></h1><p class="sub"><span class="tag">{{ c.account|badge }}</span> {% if c.username %}<bdi dir="ltr">@{{ c.username }}</bdi>{% endif %}</p></div>
+ <div class="acts"><a class="btn pr" href="{% if c.account.kind == 'ig' %}{% url 'inbox_chat' 'ig' 'dm' c.pk %}{% else %}{% url 'inbox_chat' c.account.kind 'dm' c.pk %}{% endif %}">پاسخ در صندوق پیام</a><a class="btn" href="{% url 'crm' %}">بازگشت به لیست</a></div></div>
+{% include "_crm_nav.html" with crm_tab="list" %}
+<div class="crm-one">
+ <form method="post" class="g pad crm-form">{% csrf_token %}
+  <h2>اطلاعات مشتری</h2>
+  {% if form.errors %}<div class="crm-err" role="alert">{% for f, es in form.errors.items %}{% for e in es %}<div>{{ e }}</div>{% endfor %}{% endfor %}</div>{% endif %}
+  <div class="field"><label>مرحله</label><div class="crm-seg">{% for k, l in stages %}<label><input type="radio" name="stage" value="{{ k }}" {% if post %}{% if post.stage == k %}checked{% endif %}{% elif p.stage == k or not p and k == 'new' %}checked{% endif %}><span class="s-{{ k }}">{{ l }}</span></label>{% endfor %}</div></div>
+  <div class="crm-row2"><div class="field"><label for="ph">تلفن</label><input id="ph" name="phone" dir="ltr" inputmode="tel" maxlength="20" value="{% if post %}{{ post.phone }}{% else %}{{ c.phone }}{% endif %}" placeholder="09123456789"></div>
+   <div class="field"><label for="em">ایمیل</label><input id="em" name="email" type="email" dir="ltr" maxlength="254" placeholder="name@example.com" value="{% if post %}{{ post.email }}{% else %}{{ p.email }}{% endif %}"></div></div>
+  <div class="crm-row2"><div class="field"><label for="ct">شهر</label><input id="ct" name="city" maxlength="60" value="{% if post %}{{ post.city }}{% else %}{{ p.city }}{% endif %}"></div>
+   <div class="field"><label for="fu">پیگیری بعدی</label><input id="fu" name="follow_at" type="date" dir="rtl" lang="fa" aria-describedby="fuh" value="{% if post %}{{ post.follow_at }}{% else %}{{ p.follow_at|date:'Y-m-d' }}{% endif %}"><small class="t2" id="fuh">{% if p.follow_at %}{{ p.follow_at|dd }} · {% endif %}روز را از تقویم انتخاب کنید؛ برای پاک کردن، تاریخ را خالی بگذارید.</small></div></div>
+  <div class="field"><label for="tg">برچسب‌ها</label><input id="tg" name="tags" maxlength="400" value="{% if post %}{{ post.tags }}{% else %}{{ tags_txt }}{% endif %}" placeholder="مثلاً: وی‌آی‌پی، پرسید قیمت"><small class="t2">با ویرگول جدا کنید؛ حداکثر ۸ برچسب.</small></div>
+  <div class="field"><label for="nt">یادداشت داخلی</label><textarea id="nt" name="note" rows="4" maxlength="2000" placeholder="هر چیزی که باید دربارهٔ این مشتری یادتان بماند">{% if post %}{{ post.note }}{% else %}{{ p.note }}{% endif %}</textarea></div>
+  <button class="btn pr">ذخیرهٔ اطلاعات</button></form>
+ <aside class="crm-side">
+  <div class="g pad crm-facts"><h2>خلاصه</h2>
+   <dl><dt>اولین تماس</dt><dd>{% if agg.first %}{{ agg.first|dd }}{% else %}—{% endif %}</dd>
+   <dt>آخرین پیام</dt><dd>{% if agg.last %}{{ agg.last|rel }}{% else %}—{% endif %}</dd>
+   <dt>پیام‌های او</dt><dd class="num">{{ agg.n|fa }}</dd>
+   <dt>پاسخ‌های ما</dt><dd class="num">{{ sent|fa }}</dd>
+   <dt>آشنایی از طریق</dt><dd>{{ source|default:"—" }}</dd>
+   <dt>ربات</dt><dd>{% if c.opted_out %}لغو کرده{% elif c.human %}متوقف (دستی){% else %}فعال{% endif %}</dd></dl></div>
+  <div class="g pad"><h2>آخرین پیام‌ها</h2>{% for i in ins %}<div class="crm-msg"><small>{{ i.created|rel }} · {{ i.kind|kindfa }}</small><p dir="auto">{{ i.text|default:"(بدون متن)"|truncatechars:140 }}</p></div>{% empty %}<p class="t2">پیامی نیست.</p>{% endfor %}</div>
+  {% if runs %}<div class="g pad"><h2>کمپین‌های اجراشده</h2>{% for r in runs %}<div class="crm-run"><span>{{ r.rule.name }}</span><small>{{ r.created|rel }}</small></div>{% endfor %}</div>{% endif %}
+ </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}صف ارسال{% endblock %}
+{% block content %}
+<div class="top"><div><h1>صف ارسال</h1></div></div>
+<form method="post" action="{% url 'behavior' %}" class="g pad hb" id="hb">{% csrf_token %}<input type="hidden" name="next" value="queue">
+  <div class="hb-head"><h2>رفتار انسانی در ارسال</h2><span class="help">پیام‌های کمپین‌ها با همین زمان‌ها، مثل یک آدم واقعی، آرام‌آرام ارسال می‌شوند</span></div>
+  <div class="hb-grid">
+    <div class="field"><label>تأخیر پاسخ دایرکت (ثانیه)</label><div class="pair">{{ f.delay_min_s }}<i>تا</i>{{ f.delay_max_s }}</div>{{ f.delay_max_s.errors }}</div>
+    <div class="field"><label>تأخیر پاسخ کامنت (ثانیه)</label><div class="pair">{{ f.comment_delay_min_s }}<i>تا</i>{{ f.comment_delay_max_s }}</div>{{ f.comment_delay_max_s.errors }}</div>
+    <div class="field"><label>فاصلهٔ دو ارسال پشت‌سرهم (ثانیه)</label><div class="pair">{{ f.gap_min_s }}<i>تا</i>{{ f.gap_max_s }}</div>{{ f.gap_max_s.errors }}</div>
+    <div class="field"><label>سرعت تایپ (حرف در ثانیه)</label><div class="pair">{{ f.cps_min }}<i>تا</i>{{ f.cps_max }}</div>{{ f.cps_max.errors }}</div>
+    <div class="field"><label>استراحت بعد از چند پاسخ</label>{{ f.burst_size }}</div>
+    <div class="field"><label>مدت استراحت (دقیقه)</label><div class="pair">{{ f.rest_min_m }}<i>تا</i>{{ f.rest_max_m }}</div>{{ f.rest_max_m.errors }}</div>
+    <div class="field"><label>ساعت کاری</label><div class="pair">{{ f.work_start }}<i>تا</i>{{ f.work_end }}</div></div>
+    <div class="field"><label>سقف روزانهٔ هر اکانت (اینستاگرام و تلگرام)</label>{{ f.daily_cap }}</div>
+  </div>
+  <label class="check">{{ f.save_before_expiry }} قبل از بسته‌شدن پنجرهٔ ۲۴ ساعته حتماً ارسال شود</label>
+  <div class="actions"><button class="btn pr">ذخیره</button></div>
+</form>
+{% for a in resting %}<div class="flash">اکانت <bdi>{{ a.username }}</bdi> بعد از {{ b.burst_size|fa }} پاسخ در حال استراحت است تا {{ a.rest_until|hm }}</div>{% endfor %}
+<div class="g pad">
+{% if rows %}
+<table>
+  <thead><tr><th>مخاطب</th><th>متن</th><th>زمان ارسال</th><th>وضعیت</th><th></th></tr></thead>
+  <tbody>
+  {% for o in rows %}
+  <tr>
+    <td><span class="tag">{{ o.contact.account|badge }}</span> <bdi>{{ o.contact.label }}</bdi></td>
+    <td class="t2" style="max-width:380px">{{ o.text|truncatechars:90 }}{% if o.error %}<br><small style="color:var(--err)">{{ o.error|truncatechars:120 }}</small>{% endif %}</td>
+    <td class="num">{% if o.status == "pending" %}{{ o.due_at|rel }}{% else %}{{ o.due_at|hm }}{% endif %}</td>
+    <td>{% if o.status == "pending" %}<span class="tag acc">در صف</span>{% elif o.status == "held" %}<span class="tag warn">نگه‌داشته</span>{% else %}<span class="tag err">{{ o.get_status_display }}</span>{% endif %}</td>
+    <td style="white-space:nowrap">
+      {% if o.status == "pending" or o.status == "held" %}
+      <form method="post" action="{% url 'queue_op' o.pk 'now' %}" class="inline">{% csrf_token %}<button class="btn sm">الان بفرست</button></form>
+      <form method="post" action="{% url 'queue_op' o.pk 'cancel' %}" class="inline">{% csrf_token %}<button class="btn sm ghost danger">لغو</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">صف خالی است</div>{% endif %}
+</div>
+{% endblock %}

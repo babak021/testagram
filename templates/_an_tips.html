@@ -1,0 +1,1 @@
+{% load ui %}<ul class="an-tips">{% for t in tips %}<li class="{{ t.level }}"><i></i><div><b>{{ t.title }}</b><p>{{ t.why|fx }}</p>{% if t.do %}<p class="do">{{ t.do }}</p>{% endif %}</div></li>{% endfor %}</ul>

@@ -1,0 +1,57 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}کمپین{% endblock %}
+{% block content %}
+<div class="top"><div><h1>کمپین</h1></div></div>
+{% include "_camp_nav.html" %}
+{% if not has_accounts %}
+<div class="g pad"><div class="empty">برای دیدن پست‌ها، اول اینستاگرام را وصل کنید.<br><a class="btn pr sm" style="margin-top:12px" href="{% url 'settings' %}?tab=connect">اتصال اکانت</a></div></div>
+{% else %}
+<div class="camp-bar">
+  <span class="spacer" style="flex:1"></span>
+  {% if accs|length > 1 %}<select id="accSel" aria-label="اکانت" style="max-width:220px">{% for a in accs %}<option value="{{ a.pk }}" {% if a.pk == acc.pk %}selected{% endif %}>{{ a.username }}</option>{% endfor %}</select>{% endif %}
+</div>
+{% if general %}<div class="g pad" style="margin-bottom:16px"><b style="font-size:13px">کمپین‌های همهٔ پست‌ها</b> {% for r in general %}<a class="tag {% if r.active %}ok{% endif %}" href="{% url 'rule_edit' r.pk %}">{{ r.name }}</a> {% endfor %}</div>{% endif %}
+<div class="syncbar"><span class="t2" id="upd" role="status"></span><button type="button" class="btn sm" id="refresh">به‌روزرسانی از اینستاگرام</button></div>
+<div id="pgrid" class="pgrid six" aria-live="polite"><div class="empty" style="grid-column:1/-1">در حال خواندن پست‌ها از اینستاگرام…</div></div>
+<script>
+(function(){
+  var grid=document.getElementById('pgrid'),ROWS=[];
+  var KIND={post:'پست',reel:'ریلز',story:'استوری'};
+  function h(t,a,k){var e=document.createElement(t);for(var i in a||{}){if(i==='class')e.className=a[i];else if(i==='text')e.textContent=a[i];else e.setAttribute(i,a[i])}(k||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
+  function fa(s){return String(s).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}
+  function date(s){if(!s)return '';try{return fa(new Date(s).toLocaleDateString('fa-IR-u-nu-latn',{year:'numeric',month:'2-digit',day:'2-digit'}))}catch(e){return ''}}
+  function card(x){
+    var th=h('div',{class:'pthumb'});
+    if(x.thumb){var im=h('img',{src:x.thumb,alt:'',loading:'lazy',referrerpolicy:'no-referrer'});im.onerror=function(){im.remove()};th.appendChild(im)}
+    var b=h('div',{class:'pbadges'},[h('span',{class:'tag',text:KIND[x.kind]||'پست'}),x.trial?h('span',{class:'tag acc',text:'ترایل'}):null,x.status==='published'?h('span',{class:'tag st-pub',text:'منتشرشده'}):x.status==='scheduled'?h('span',{class:'tag st-sch',text:'زمان‌بندی‌شده'}):x.status==='failed'?h('span',{class:'tag err',text:'خطا'}):null]);
+    th.appendChild(b);
+    var c1=x.rules[0];
+    var camps=c1?h('div',{class:'pcamps'},[h('a',{class:'ccamp'+(c1.active?'':' paused'),href:'/rules/'+c1.id+'/'},[h('b',{text:c1.name}),h('small',{text:(c1.active?'روشن':'خاموش')+' · '+fa(c1.hits)+' اجرا'})])]):h('div',{class:'pcamps'},[h('span',{class:'t3',text:'بدون کمپین'})]);
+    var mk=h('a',{class:'btn sm '+(c1?'ghost':'pr'),href:c1?('/rules/'+c1.id+'/'):'{% url "rule_new" %}?type=post&account={{ acc.pk }}&media_id='+encodeURIComponent(x.id),text:c1?'ویرایش کمپین':'ساخت کمپین'});
+    var meta=h('div',{class:'pmeta'},[h('small',{text:date(x.at)}),x.url?h('a',{href:x.url,target:'_blank',rel:'noopener',class:'t3',text:'مشاهده',dir:'ltr'}):null]);
+    return h('article',{class:'pcard st-'+(x.status||'published')+(c1?' has-camp':'')},[th,h('p',{class:'ptitle',text:x.title||'بدون متن'}),meta,camps,mk]);
+  }
+  function draw(){
+    var rows=ROWS;grid.textContent='';
+    if(!rows.length){grid.appendChild(h('div',{class:'empty',style:'grid-column:1/-1',text:'پستی پیدا نشد'}));return}
+    rows.forEach(function(x){grid.appendChild(card(x))});
+  }
+  var sel=document.getElementById('accSel');if(sel)sel.onchange=function(){location.search='?account='+this.value};
+  var URL_='{% url "rule_posts_data" 0 %}'.replace('/0/','/{{ acc.pk }}/'),EVERY=10*60*1000,busy=false,upd=document.getElementById('upd'),btn=document.getElementById('refresh'),last=0;
+  function stamp(iso){var d=new Date(iso);upd.textContent='آخرین به‌روزرسانی: '+fa(d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes())+' · هر ۱۰ دقیقه خودکار'}
+  function load(sync,first){
+    if(busy)return;busy=true;btn.disabled=true;if(sync)btn.textContent='در حال به‌روزرسانی…';
+    fetch(URL_+(sync?'?sync=1':'')).then(function(r){return r.json()}).then(function(j){
+      if(j.error){if(first){grid.textContent='';grid.appendChild(h('div',{class:'empty',style:'grid-column:1/-1',text:'خطا در خواندن پست‌ها: '+j.error}))}else upd.textContent='به‌روزرسانی ناموفق بود؛ دوباره تلاش می‌شود';return}
+      var y=scrollY;ROWS=j.rows;draw();scrollTo(0,y);last=Date.now();stamp(j.at||new Date().toISOString());
+    }).catch(function(){if(first){grid.textContent='';grid.appendChild(h('div',{class:'empty',style:'grid-column:1/-1',text:'خطا در ارتباط'}))}else upd.textContent='به‌روزرسانی ناموفق بود؛ دوباره تلاش می‌شود'})
+    .finally(function(){busy=false;btn.disabled=false;btn.textContent='به‌روزرسانی از اینستاگرام'});
+  }
+  btn.onclick=function(){load(true)};
+  load(false,true);
+  setInterval(function(){if(!document.hidden)load(false)},EVERY);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-last>EVERY)load(false)});
+})();
+</script>
+{% endif %}
+{% endblock %}

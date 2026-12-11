@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}ادیت پست{% endblock %}
+{% block content %}
+<div class="top"><a class="btn sm back" href="{{ back }}">→ بازگشت</a><div><h1>ادیت</h1></div></div>
+<form method="post" enctype="multipart/form-data" class="g pad sform" id="ef">{% csrf_token %}
+  {% if err %}<p class="err" role="alert">{{ err }}</p>{% endif %}
+  <div class="sthumb">{% if sp.cover %}<img src="{{ sp.cover }}" alt="">{% elif sp.media.0 and sp.media.0|slice:"-4:" != ".mp4" %}<img src="{{ sp.media.0 }}" alt="">{% elif sp.media.0 %}<video src="{{ sp.media.0 }}#t=0.5" controls preload="metadata" playsinline></video>{% endif %}</div>
+  <div class="field"><label for="cap">{% if sp.type == "story" %}متن داخلی{% else %}کپشن{% endif %}</label><textarea id="cap" name="caption" rows="6" maxlength="2200">{{ cap }}</textarea><span class="cnt" id="ccnt"></span></div>
+  {% if can_cover %}
+  <div class="field"><label for="cover">کاور <small>(اختیاری)</small></label><input type="file" id="cover" name="cover" accept="image/jpeg,image/png">
+    <span class="help">عکس عمودی ۹:۱۶، jpg یا png تا ۸ مگابایت</span></div>
+  <div class="field"><label for="thumb_s">یا کاور از ثانیهٔ <small>(ویدیو)</small></label><input type="number" id="thumb_s" name="thumb_s" min="0" max="900" value="{{ thumb_s }}" style="max-width:120px;text-align:center"></div>
+  {% endif %}
+  <div class="field"><label>زمان انتشار <small>(به وقت تهران)</small></label>
+    <input type="hidden" name="due_at" id="due" value="{{ due_val }}">
+    <div class="when" role="group" aria-label="زمان انتشار">
+      <div class="field"><label for="dDay">روز</label><select id="dDay">{% for x in days %}<option value="{{ x|date:'Y-m-d' }}">{{ x|dd }}{% if forloop.first %} (امروز){% elif forloop.counter == 2 %} (فردا){% endif %}</option>{% endfor %}</select></div>
+      <div class="field"><label for="dHour">ساعت</label><select id="dHour"></select></div>
+      <div class="field"><label for="dMin">دقیقه</label><select id="dMin"></select></div>
+    </div>
+    <p class="help" id="dueSum" aria-live="polite"></p>
+  </div>
+  <button class="btn pr" id="save">ذخیره</button>
+</form>
+<script>(function(){
+  var F=document.getElementById('ef'),c=document.getElementById('cap'),o=document.getElementById('ccnt'),due=document.getElementById('due'),dDay=document.getElementById('dDay'),dH=document.getElementById('dHour'),dM=document.getElementById('dMin'),sum=document.getElementById('dueSum'),save=document.getElementById('save');
+  var MIN=60,MAX={{ ahead }}*60,NOW=new Date('{{ now_l }}:00'),LOAD=Date.now(),ORIG='{{ orig_due }}';
+  function fa(s){return String(s).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}function p2(n){return (n<10?'0':'')+n}
+  function cu(){var t=(c.value.match(/#[\w\u0600-\u06FF\u200c]+/g)||[]).length;o.textContent=fa(c.value.length)+' از ۲٬۲۰۰ حرف  |  '+fa(t)+' از ۳۰ هشتگ'}c.addEventListener('input',cu);cu();
+  for(var h=0;h<24;h++)dH.appendChild(new Option(fa(p2(h)),h));for(var i=0;i<60;i++)dM.appendChild(new Option(fa(p2(i)),i));
+  function ymd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+  function parse(s){return new Date(s.replace('T',' ').replace(/-/g,'/'))}
+  function nowL(){return new Date(NOW.getTime()+(Date.now()-LOAD))}
+  function sel(){var p=dDay.value.split('-');return new Date(+p[0],p[1]-1,+p[2],+dH.value,+dM.value)}
+  function put(d){var v=ymd(d);if(![].some.call(dDay.options,function(x){return x.value===v}))dDay.add(new Option(fa(v.replace(/-/g,'/')),v),0);dDay.value=v;dH.value=d.getHours();dM.value=d.getMinutes()}
+  function check(){var v=ymd(sel())+'T'+p2(+dH.value)+':'+p2(+dM.value),diff=Math.round((sel()-nowL())/60000),same=v===ORIG,ok=same||(diff>=MIN&&diff<=MAX);due.value=v;
+    if(same)sum.textContent='زمان انتشار تغییری نکرده است';else if(diff<MIN)sum.textContent='زمان انتشار باید حداقل ۱ ساعت بعد باشد';else if(diff>MAX)sum.textContent='حداکثر ۷۲ ساعت (۳ روز) آینده مجاز است';
+    else{var hh=Math.floor(diff/60),mm=diff%60;sum.textContent='انتشار: '+(hh?fa(hh)+' ساعت ':'')+(mm?fa(mm)+' دقیقه ':'')+'دیگر'}
+    sum.className='help '+(ok?'':'err');save.disabled=!ok;return ok}
+  put(parse(due.value));[dDay,dH,dM].forEach(function(e){e.addEventListener('change',check)});check();setInterval(check,30000);
+  F.addEventListener('submit',function(e){if(!check())e.preventDefault()});
+})()</script>
+{% endblock %}

@@ -1,0 +1,3 @@
+<div class="field rng"><label>{{ label }}{% if unit %} <small>({{ unit }})</small>{% endif %}</label>
+  <div class="pair"><span>از</span>{{ lo }}<span>تا</span>{{ hi }}</div>
+  {% for e in lo.errors %}<span class="err">{{ e }}</span>{% endfor %}{% for e in hi.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>

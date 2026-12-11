@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% load ui %}
+{% block title %}آمار مشتریان{% endblock %}
+{% block content %}
+<div class="top"><div><h1>آمار مشتریان</h1><p class="sub">تصویر کلی از مشتری‌هایی که جمع شده‌اند</p></div></div>
+{% include "_crm_nav.html" with crm_tab="stats" %}
+<div class="camp-bar"><nav class="seg tabs" style="--sc:#4F46E5" aria-label="بازه"><a class="{% if days == 7 %}on{% endif %}" href="?days=7"><span>۷ روز اخیر</span></a><a class="{% if days == 30 %}on{% endif %}" href="?days=30"><span>۳۰ روز اخیر</span></a></nav></div>
+<div class="an-kpis crm-kpis">
+ <div class="g an-kpi" style="--k:#7C3AED"><div class="gt"><small>کل مشتری‌ها</small></div><b class="num">{{ total|fa }}</b><span class="ks">همهٔ پیام‌رسان‌ها</span></div>
+ <div class="g an-kpi" style="--k:#3B82F6"><div class="gt"><small>جدید در {{ days|fa }} روز</small></div><b class="num">{{ new_n|fa }}</b><span class="ks">اولین پیامشان در این بازه بوده</span></div>
+ <div class="g an-kpi" style="--k:#EC4899"><div class="gt"><small>فعال در {{ days|fa }} روز</small></div><b class="num">{{ active|fa }}</b><span class="ks">در این بازه پیام داده‌اند</span></div>
+ <div class="g an-kpi" style="--k:#10B981"><div class="gt"><small>مشتری شده</small></div><b class="num">{{ customers|fa }}</b><span class="ks">{{ conv|fx }}٪ از همهٔ مخاطب‌ها</span></div>
+ <div class="g an-kpi" style="--k:#EF4444"><div class="gt"><small>پیگیری امروز</small></div><b class="num">{{ due|fa }}</b><span class="ks">{% if due %}<a href="{% url 'crm' %}?follow=1">دیدن لیست</a>{% else %}موعدی نرسیده{% endif %}</span></div>
+</div>
+<div class="an-grid2">
+ <div class="g an-sec"><h3>مرحلهٔ مشتری‌ها</h3>{% if total %}<div class="crm-bars">{% for s in stage_rows %}<div><span class="l">{{ s.label }}</span><span class="b"><i style="--w:{{ s.w }}%;--c:{{ s.col }}"></i></span><b class="num">{{ s.n|fa }}</b><em>{{ s.pct|fa }}٪</em></div>{% endfor %}</div>
+  <p class="cap">هر مخاطب تازه خودکار در مرحلهٔ «جدید» است و با تغییر دستی در پرونده‌اش جابه‌جا می‌شود.</p>{% else %}<p class="mut">هنوز مشتری‌ای نیست.</p>{% endif %}</div>
+ <div class="g an-sec"><h3>مشتری جدید در هفته‌های اخیر</h3>{% if total %}<div class="wd crm-wk">{% for w in weeks %}<div title="{{ w.d|dd }}"><em>{{ w.n|fa }}</em><span class="bar" style="--h:{{ w.h }}%">{% if w.n %}<i></i>{% endif %}</span><small>{{ w.d|dd|slice:"5:" }}</small></div>{% endfor %}</div>
+  <p class="cap">هر ستون یک هفته است و تاریخ زیرش روز شروع هفته.</p>{% else %}<p class="mut">هنوز دیتایی نیست.</p>{% endif %}</div>
+</div>
+<div class="an-grid3">
+ <div class="g an-sec"><h3>سهم پیام‌رسان‌ها</h3>{% if plat_rows %}<div class="donut"><div class="dn" style="background:{{ plat_css }}"><div><b class="num">{{ total|fa }}</b><small>مشتری</small></div></div>
+  <ul>{% for r in plat_rows %}<li><i style="background:{{ r.col }}"></i><span>{{ r.label }}</span><b class="num">{{ r.pct|fa }}٪</b></li>{% endfor %}</ul></div>{% else %}<p class="mut">دیتایی نیست.</p>{% endif %}</div>
+ <div class="g an-sec"><h3>کمپین‌هایی که مشتری آوردند</h3>{% if sources %}<div class="crm-bars">{% for s in sources %}<div><span class="l">{{ s.name }}</span><span class="b"><i style="--w:{{ s.w }}%;--c:#8B5CF6"></i></span><b class="num">{{ s.n|fa }}</b></div>{% endfor %}</div>
+  <p class="cap">منظور اولین کمپینی است که روی آن مشتری اجرا شده.</p>{% else %}<p class="mut">هنوز کمپینی روی مشتری‌ها اجرا نشده.</p>{% endif %}</div>
+ <div class="g an-sec"><h3>اطلاعات جمع‌آوری‌شده</h3>
+  <div class="crm-fill"><div><span>تلفن ثبت‌شده</span><b class="num">{{ got_phone|fa }}</b></div><div><span>ایمیل ثبت‌شده</span><b class="num">{{ got_mail|fa }}</b></div></div>
+  <div class="gauge-trk"><i style="--w:{{ phone_pct }}%"></i></div><p class="cap">{{ phone_pct|fa }}٪ مشتری‌ها شمارهٔ تماس دارند. اینستاگرام شماره نمی‌دهد؛ از گفتگو یا پرونده ثبت کنید.</p>
+  {% if tags %}<h3 style="margin-top:14px">برچسب‌های پرکاربرد</h3><div class="crm-tags">{% for t, n in tags %}<span class="tag">{{ t }} <b class="num">{{ n|fa }}</b></span>{% endfor %}</div>{% endif %}</div>
+</div>
+{% endblock %}
