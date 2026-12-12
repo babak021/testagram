@@ -18,8 +18,10 @@ fi
 [ -d /run/systemd/system ] || { echo "systemd is not running here; the in-panel updater needs it" >&2; exit 1; }
 command -v git >/dev/null && command -v rsync >/dev/null || { DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git rsync; }
 install -d -m 700 "$ROOT/.update" "$ROOT/.update/work" "$ROOT/.update/backups"
-install -d -m 755 "$ROOT/.update/ipc"
-install -d -m 1777 "$ROOT/.update/ipc/inbox"
+# IPC: only the panel user (uid/gid 10001, see Dockerfile) may drop requests; nobody else can read or write here
+install -d -m 750 -o 0 -g 10001 "$ROOT/.update/ipc"
+install -d -m 700 -o 10001 -g 10001 "$ROOT/.update/ipc/inbox"
+[ ! -f "$ROOT/.update/ipc/state.json" ] || { chown 0:10001 "$ROOT/.update/ipc/state.json"; chmod 640 "$ROOT/.update/ipc/state.json"; }
 chmod +x "$ROOT/deploy/update.py"
 cat > "/etc/systemd/system/$UNIT.service" <<EOF
 [Unit]

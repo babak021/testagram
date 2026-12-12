@@ -17,7 +17,7 @@
 <form method="post" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="news_sources">
   <h2>منابع اخبار الگوریتم</h2><p class="help" style="margin-bottom:12px">هر روز مدل سرور این صفحه‌ها را می‌خواند و تغییرهای الگوریتم اینستاگرام را به بخش راهکارهای آنالیز اضافه می‌کند. هر خط یک آدرس https.</p>
   <div class="field"><textarea name="sources" rows="4" dir="ltr" aria-label="منابع اخبار الگوریتم" style="width:100%">{{ news_src }}</textarea></div><button class="btn pr">ذخیره منابع</button></form>
-<div class="g pad" id="upd" data-url="{% url 'update_state' %}">
+{% if request.user.is_superuser %}<div class="g pad" id="upd" data-url="{% url 'update_state' %}">
   <h2>نسخه و به‌روزرسانی</h2>
   <dl class="kv"><div><dt>نسخهٔ فعلی</dt><dd><bdi class="ltr" id="uInst">{{ version|default:"—" }}</bdi></dd></div>
   {% if upd.available and upd.remote_version %}<div><dt>نسخهٔ جدید</dt><dd><bdi class="ltr">{{ upd.remote_version }}</bdi></dd></div>{% endif %}</dl>
@@ -27,7 +27,7 @@
 </div>
 <script>(function(){var box=document.getElementById("upd");if(!box)return;var busy={fetching:1,checking:1,backup:1,building:1,restarting:1,verifying:1,rollback:1},was="";
 function poll(){fetch(box.dataset.url+"?nolog=1",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j){setTimeout(poll,5000);return}var b=!!busy[j.phase],m=document.getElementById("uMsg"),k=document.getElementById("uApply");
-if(b){m.textContent=j.msg||"در حال به‌روزرسانی…";m.className="upd-msg"}if(k)k.disabled=b;if(was&&!b){location.reload();return}was=b?j.phase:"";setTimeout(poll,b?2500:15000)}).catch(function(){setTimeout(poll,5000)})}poll()})()</script>
+if(b){m.textContent=j.msg||"در حال به‌روزرسانی…";m.className="upd-msg"}if(k)k.disabled=b;if(was&&!b){location.reload();return}was=b?j.phase:"";setTimeout(poll,b?2500:15000)}).catch(function(){setTimeout(poll,5000)})}poll()})()</script>{% endif %}
   <form method="post" enctype="multipart/form-data" class="g pad">{% csrf_token %}<input type="hidden" name="act" value="camp_import">
     <h2>ورود کمپین‌ها</h2><p class="help" style="margin-bottom:12px">فایلی که از این پنل (یا پنل دیگر) گرفته‌اید را انتخاب کنید. هر کمپین دوباره بررسی می‌شود؛ اکانت‌ها با نوع و نام کاربری وصل می‌شوند و کمپین هم‌نام تکرار نمی‌شود.</p>
     <div class="field"><span class="lbl">فایل پشتیبان</span><label class="filepick" for="bkf"><span class="btn sm">انتخاب فایل</span><em id="bkn">فایلی انتخاب نشده</em><input id="bkf" type="file" name="file" accept=".json,application/json" required></label></div>

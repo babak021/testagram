@@ -288,20 +288,12 @@ EOF
 
 updater_unit() { [ "$(basename "$ROOT")" = direct ] && echo direct-update || echo "direct-update-$(slug)"; }
 
-repo_url() {
-  local u; u=$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)
-  u=${u%.git}; u=${u/#git@github.com:/https:\/\/github.com\/}; u=${u/#https:\/\/*@github.com\//https:\/\/github.com\/}
-  [[ $u =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] && echo "$u" || true
-}
-
 setup_updater() {
   [ "$NO_UPDATER" = 1 ] && return 0
   [ -z "$NO_UPDATER_REASON" ] || { warn upd_skip "$NO_UPDATER_REASON"; return 0; }
-  local url sha br; url=$(repo_url)
-  [ -n "$url" ] || { warn upd_skip "origin is not a github.com URL"; return 0; }
-  sha=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true); br=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)
-  [ "$br" = HEAD ] && br=main
-  if GITHUB_TOKEN=$GH_TOKEN DIRECT_ROOT="$ROOT" python3 "$ROOT/deploy/update.py" cli config --repo "$url" --branch "$br" --installed "$sha" >/dev/null 2>&1; then ok upd_ok
+  local tag; tag=$(git -C "$ROOT" describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
+  [ -n "$tag" ] || { tag="v$(tr -d ' \n' <"$ROOT/VERSION" 2>/dev/null)"; [[ $tag =~ ^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || tag=; }   # git archive copy: trust VERSION
+  if GITHUB_TOKEN=$GH_TOKEN DIRECT_ROOT="$ROOT" python3 "$ROOT/deploy/update.py" cli config ${tag:+--installed "$tag"} >/dev/null 2>&1; then ok upd_ok
   else warn upd_skip "config failed"; fi
 }
 

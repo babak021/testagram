@@ -1260,15 +1260,13 @@ def _camp_import(request):
 
 
 def _upd_act(request):
-    """The only update action in the panel: fetch from GitHub and install when the VERSION there is newer (repo/branch are set by the installer)."""
+    """The only update action in the panel: fetch from GitHub and install the newest signed release of the official repo (superuser only; deploy/update.py verifies signature + SHA-256)."""
     from core import updater
     if not updater.available():
         return messages.error(request, "به‌روزرسان روی سرور نصب نیست")
     cur = updater.state()
     if cur.get("phase") in ("fetching", "checking", "backup", "building", "restarting", "verifying", "rollback"):
         return messages.error(request, "یک عملیات در حال انجام است؛ صبر کنید تمام شود")
-    if not cur.get("repo"):
-        return messages.error(request, "منبع به‌روزرسانی روی سرور تنظیم نشده است")
     updater.request("apply")
     messages.success(request, "به‌روزرسانی شروع شد")
 
@@ -1283,6 +1281,8 @@ def _version():
 @login_required
 def update_state(request):
     from core import updater
+    if not request.user.is_superuser:
+        return JsonResponse({"error": "forbidden"}, status=403)
     st = updater.state()
     st.pop("log", None) if request.GET.get("nolog") else None
     return JsonResponse({"ok": updater.available(), **{k: st.get(k) for k in ("phase", "msg", "ok", "log", "remote", "installed", "available", "updated", "checked_at")}})
@@ -1291,7 +1291,7 @@ def update_state(request):
 @login_required
 def settings_page(request):
     tab = request.GET.get("tab", "general")
-    if tab == "admins" and not request.user.is_superuser:
+    if tab in ("admins", "update") and not request.user.is_superuser:
         return redirect("/settings/?tab=general")
     if request.method == "POST":
         act = request.POST.get("act")
@@ -1299,6 +1299,8 @@ def settings_page(request):
             return _camp_export(request)
         if act == "camp_import":
             _camp_import(request)
+        elif act == "upd_apply" and not request.user.is_superuser:
+            messages.error(request, "این بخش برای شما در دسترس نیست")
         elif act == "upd_apply":
             _upd_act(request)
         elif act == "calendar" and request.POST.get("calendar") in ("jalali", "gregorian"):
@@ -1337,7 +1339,9 @@ def settings_page(request):
     extra = {}
     if tab == "general":
         from core import updater
-        extra = {"camps": Rule.objects.select_related("account").order_by("-created"), "upd": updater.state(), "upd_ok": updater.available(), "version": _version()}
+        extra = {"camps": Rule.objects.select_related("account").order_by("-created"), "version": _version()}
+        if request.user.is_superuser:
+            extra.update(upd=updater.state(), upd_ok=updater.available())
     if tab == "connect":
         try:
             zernio.reconcile()

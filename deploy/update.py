@@ -3,8 +3,12 @@
 
 The containers are hardened (no docker, no git, no root), so the panel only writes a small JSON request; this script
 re-validates it, pulls the code from GitHub, backs up, rebuilds, restarts, checks health and rolls back on failure.
-Progress is written to .update/state.json, which the panel reads.   Usage:  update.py run | update.py check
+Progress is written to .update/state.json, which the panel reads.   Usage:  update.py | update.py cli ... | update.py digest DIR
+
+Trust model: only the official repository, only release tags vX.Y.Z whose SSH signature verifies against deploy/allowed_signers of
+the INSTALLED copy, and whose signed message carries the SHA-256 of the whole file tree. Older releases are refused (no downgrade).
 """
+import hashlib
 import base64
 import datetime as dt
 import fcntl
@@ -26,12 +30,16 @@ INBOX, STATE = os.path.join(IPC, "inbox"), os.path.join(IPC, "state.json")
 WORK, BACK, CFG, LOCK = (os.path.join(PRIV, x) for x in ("work", "backups", "cfg.json", "lock"))
 SRC = os.path.join(WORK, "src")
 NO_DOCKER = os.environ.get("DIRECT_UPDATE_NO_DOCKER") == "1"          # tests only
-GITHUB = r"https://github\.com/[A-Za-z0-9._-]{1,39}/[A-Za-z0-9._-]{1,100}"
-REPO_RE = re.compile(GITHUB + (r"|file:///[A-Za-z0-9_./-]{1,200}" if os.environ.get("DIRECT_UPDATE_ALLOW_LOCAL") == "1" else ""))
-BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,59}")
+LOCAL = os.environ.get("DIRECT_UPDATE_ALLOW_LOCAL") == "1"               # tests only: a file:// upstream and another panel uid
+OFFICIAL = "https://github.com/babak021/testagram"
+REPO = (os.environ.get("DIRECT_UPDATE_REPO", "") if LOCAL else "") or OFFICIAL
+PANEL_UID = int(os.environ.get("DIRECT_PANEL_UID", "10001")) if LOCAL else 10001   # the web container user; owns inbox/, nobody else may
+SIGNERS = os.path.join(ROOT, "deploy", "allowed_signers")
+TAG_RE = re.compile(r"v(\d{1,4})\.(\d{1,4})\.(\d{1,4})")
+REQ_KEYS = {"id", "action", "token", "clear_token", "force"}
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{10,255}")
 EXCLUDES = ["/.git", "/.update", "/.env", "/.install-meta", "/wa/node_modules", "/frontend/node_modules", "/design", "/.hermes", "__pycache__", "*.pyc", "/.hermes", "/.coverage", "/.ruff_cache", "/.venv", "/docker-compose.override.yml"]
-NEED = ["manage.py", "docker-compose.yml", "Dockerfile", "requirements.txt", "deploy/update.py", "direct/settings.py"]
+NEED = ["manage.py", "docker-compose.yml", "Dockerfile", "requirements.txt", "deploy/update.py", "deploy/allowed_signers", "direct/settings.py"]
 KEEP_BACKUPS = 5
 S = {}
 TOKEN = ""
@@ -47,27 +55,23 @@ def version(base):
     return (v, tuple(int(x) for x in v.split("."))) if re.fullmatch(r"\d{1,4}(\.\d{1,4}){0,4}", v) else ("", ())
 
 
-def newer(remote_sha, installed_sha):
-    """A release is a VERSION bump on GitHub; a plain commit without a bump is not offered. No VERSION file -> compare commits."""
-    rv, iv = version(SRC)[1], version(ROOT)[1]
-    return rv > iv if rv and iv else remote_sha != installed_sha
-
-
 def now():
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
-def _atomic(path, obj, mode):
+def _atomic(path, obj, mode, gid=None):
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".w")
     with os.fdopen(fd, "w") as f:
         json.dump(obj, f, ensure_ascii=False)
     os.chmod(tmp, mode)
+    if gid is not None and os.geteuid() == 0:
+        os.chown(tmp, 0, gid)
     os.replace(tmp, path)
 
 
 def save(**kw):
     S.update(kw, updated=now())
-    _atomic(STATE, S, 0o644)
+    _atomic(STATE, S, 0o640, PANEL_UID)                   # readable by root and the panel group only
 
 
 def cfg():
@@ -96,10 +100,10 @@ def log(msg):
     save()
 
 
-def sh(cmd, check=True, timeout=1800, **kw):
+def sh(cmd, check=True, timeout=1800, log_out=True, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=kw.pop("cwd", ROOT), **kw)
     out = clean((r.stdout or "") + (r.stderr or "")).strip()
-    if out:
+    if out and log_out:
         for line in out.splitlines()[-6:]:
             log("  " + line)
     if check and r.returncode:
@@ -112,8 +116,7 @@ def git(args, auth=True, **kw):
     if auth and TOKEN:
         pre += ["-c", "http.extraHeader=Authorization: Basic " + base64.b64encode(f"x-access-token:{TOKEN}".encode()).decode()]
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": WORK, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1"}
-    if os.environ.get("DIRECT_UPDATE_ALLOW_LOCAL") == "1":
-        env["GIT_ALLOW_PROTOCOL"] = "file:https"
+    env["GIT_ALLOW_PROTOCOL"] = "file:https" if LOCAL else "https"
     return sh(["git", *pre, *args], env=env, timeout=300, **kw)
 
 
@@ -123,45 +126,111 @@ def compose(*args, **kw):
 
 # ---------- request intake --------------------------------------------------
 def read_request(path):
+    """Sender check: a regular, single-link, 0600 file owned by the panel uid. Payload: exact keys and types, nothing else."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > 4096:
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 4096 or st.st_uid != PANEL_UID or st.st_mode & 0o077 or st.st_nlink != 1:
             return None
         with os.fdopen(fd, "rb", closefd=False) as f:
             r = json.loads(f.read(4097))
     finally:
         os.close(fd)
-    if not isinstance(r, dict) or r.get("action") not in ("check", "apply", "rollback", "config"):
+    if not isinstance(r, dict) or not set(r) <= REQ_KEYS or r.get("action") not in ("check", "apply", "rollback", "config"):
         return None
-    repo, branch, token = r.get("repo") or "", r.get("branch") or "main", r.get("token") or ""
-    if not isinstance(repo, str) or not isinstance(branch, str) or not isinstance(token, str):
+    rid, token = r.get("id", ""), r.get("token", "")
+    if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z0-9]{1,32}", rid) or not isinstance(token, str) or (token and not TOKEN_RE.fullmatch(token)):
         return None
-    if repo and not REPO_RE.fullmatch(repo):
+    if not all(isinstance(r.get(k, False), bool) for k in ("clear_token", "force")):
         return None
-    if not BRANCH_RE.fullmatch(branch) or ".." in branch or branch.endswith((".lock", "/")):
-        return None
-    if token and not TOKEN_RE.fullmatch(token):
-        return None
-    return {"id": str(r.get("id") or "")[:32], "action": r["action"], "repo": repo, "branch": branch, "token": token, "clear_token": bool(r.get("clear_token")), "force": bool(r.get("force"))}
+    return {"id": rid, "action": r["action"], "token": token, "clear_token": r.get("clear_token", False), "force": r.get("force", False)}
 
 
 # ---------- steps -----------------------------------------------------------
-def sync(repo, branch):
+def ver(tag):
+    m = TAG_RE.fullmatch(tag or "")
+    return tuple(map(int, m.groups())) if m else (-1,)
+
+
+def tree_digest(d):
+    """SHA-256 over every file path + content (no .git). The release tool writes it into the signed tag; we recompute it."""
+    h = hashlib.sha256()
+    for root, dirs, files in os.walk(d):
+        dirs[:] = sorted(x for x in dirs if not (root == d and x == ".git"))
+        for n in sorted(files + [x for x in dirs if os.path.islink(os.path.join(root, x))]):
+            p = os.path.join(root, n)
+            h.update(os.path.relpath(p, d).encode() + b"\0")
+            if os.path.islink(p):
+                h.update(b"L" + os.readlink(p).encode())
+            else:
+                with open(p, "rb") as f:
+                    h.update(hashlib.sha256(f.read()).digest())
+    return h.hexdigest()
+
+
+def latest_tag():
+    out = git(["ls-remote", "--tags", "--refs", REPO, "refs/tags/v*"], log_out=False).stdout
+    tags = [ref for ref in (line.rsplit("refs/tags/", 1)[-1] for line in out.splitlines()) if TAG_RE.fullmatch(ref)]
+    return max(tags, key=ver) if tags else ""
+
+
+def verify(src, tag, signers=None):
+    """Signature by a key in allowed_signers, tag object really named `tag`, and the signed sha256 matches the files."""
+    signers = signers or SIGNERS
+    if not os.path.isfile(signers):
+        raise RuntimeError("کلید امضای نسخه‌ها (deploy/allowed_signers) روی سرور نیست")
+    r = git(["-C", src, "-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={signers}", "verify-tag", tag], auth=False, check=False)
+    if r.returncode:
+        raise RuntimeError(f"امضای نسخهٔ {tag} معتبر نیست؛ نصب نشد")
+    body = git(["-C", src, "cat-file", "tag", tag], auth=False, log_out=False).stdout
+    if f"\ntag {tag}\n" not in "\n" + body:
+        raise RuntimeError("نام نسخه با امضا نمی‌خواند")
+    m = re.search(r"^sha256: ([0-9a-f]{64})$", body, re.M)
+    if not m or m.group(1) != tree_digest(src):
+        raise RuntimeError("چک‌سام SHA-256 فایل‌ها با نسخهٔ امضاشده یکی نیست؛ نصب نشد")
+
+
+def sync():
+    tag = latest_tag()
+    if not tag:
+        raise RuntimeError("در مخزن رسمی هنوز نسخهٔ امضاشده (vX.Y.Z) منتشر نشده است")
     os.makedirs(WORK, mode=0o700, exist_ok=True)
-    cur = ""
-    if os.path.isdir(os.path.join(SRC, ".git")):
-        cur = git(["-C", SRC, "remote", "get-url", "origin"], check=False, auth=False).stdout.strip()
-    if cur != repo:
+    if git(["-C", SRC, "remote", "get-url", "origin"], check=False, auth=False, log_out=False).stdout.strip() != REPO:
         shutil.rmtree(SRC, ignore_errors=True)
         os.makedirs(SRC)
         git(["init", "-q", SRC], auth=False)
-        git(["-C", SRC, "remote", "add", "origin", repo], auth=False)
-    git(["-C", SRC, "fetch", "--depth", "1", "origin", branch])
-    git(["-C", SRC, "reset", "--hard", "-q", "FETCH_HEAD"], auth=False)
+        git(["-C", SRC, "remote", "add", "origin", REPO], auth=False)
+    git(["-C", SRC, "fetch", "--depth", "1", "--no-tags", "origin", f"+refs/tags/{tag}:refs/tags/{tag}"])
+    git(["-C", SRC, "reset", "--hard", "-q", f"refs/tags/{tag}^{{commit}}"], auth=False)
     git(["-C", SRC, "clean", "-fdxq"], auth=False)
-    g = lambda *a: git(["-C", SRC, *a], auth=False).stdout.strip()
-    return {"sha": g("rev-parse", "HEAD"), "subject": g("log", "-1", "--format=%s")[:200], "date": g("log", "-1", "--format=%cI"), "version": version(SRC)[0]}
+    verify(SRC, tag)
+    if "v" + version(SRC)[0] != tag:
+        raise RuntimeError(f"فایل VERSION با نام نسخهٔ {tag} یکی نیست؛ نصب نشد")
+    g = lambda *a: git(["-C", SRC, *a], auth=False, log_out=False).stdout.strip()
+    return {"tag": tag, "sha": g("rev-parse", "HEAD"), "subject": g("log", "-1", "--format=%s")[:200], "date": g("log", "-1", "--format=%cI")}
+
+
+def compose_policy(conf):
+    """-> list of problems in a `docker compose config --format json` result. A release may not widen the containers' power."""
+    bad = []
+    for name, svc in (conf.get("services") or {}).items():
+        if svc.get("privileged"):
+            bad.append(f"{name}: privileged")
+        for k in ("network_mode", "pid", "ipc", "userns_mode", "uts"):
+            if str(svc.get(k) or "").startswith("host"):
+                bad.append(f"{name}: {k}=host")
+        if set(svc.get("cap_add") or []) - {"NET_BIND_SERVICE"}:
+            bad.append(f"{name}: cap_add")
+        if svc.get("devices"):
+            bad.append(f"{name}: devices")
+        for opt in svc.get("security_opt") or []:
+            if "unconfined" in opt:
+                bad.append(f"{name}: {opt}")
+        for v in svc.get("volumes") or []:
+            src = os.path.realpath(v.get("source") or "") if v.get("type") == "bind" else ""
+            if src and not (src == ROOT or src.startswith(ROOT + os.sep)):
+                bad.append(f"{name}: mounts {src}")
+    return bad
 
 
 def sanity():
@@ -170,7 +239,11 @@ def sanity():
         raise RuntimeError("فایل‌های ضروری در مخزن نیست: " + "، ".join(missing))
     code = [os.path.join(SRC, x) for x in ("core", "direct", "automation", "channels_", "inbox", "publishing", "insights", "crm", "jobs") if os.path.isdir(os.path.join(SRC, x))]
     sh([sys.executable, "-m", "compileall", "-q", "-f", *code])
-    sh(["docker", "compose", "-f", os.path.join(SRC, "docker-compose.yml"), "--project-directory", ROOT, "config", "-q"]) if not NO_DOCKER else None
+    if not NO_DOCKER:
+        conf = json.loads(sh(["docker", "compose", "-f", os.path.join(SRC, "docker-compose.yml"), "--project-directory", ROOT, "config", "--format", "json"], log_out=False).stdout)
+        bad = compose_policy(conf)
+        if bad:
+            raise RuntimeError("docker-compose.yml نسخهٔ جدید دسترسی غیرمجاز می‌خواهد: " + "، ".join(bad[:5]))
 
 
 def backup():
@@ -248,12 +321,12 @@ def healthy(wait=150):
     return False
 
 
-def finish_ok(sha, subject):
-    put_cfg(installed=sha, installed_at=now(), subject=subject)
-    save(installed=sha, installed_at=now(), installed_subject=subject, installed_version=version(ROOT)[0], available=False)
+def finish_ok(tag, subject):
+    put_cfg(installed=tag, installed_at=now(), subject=subject)
+    save(installed=tag, installed_at=now(), installed_subject=subject, installed_version=version(ROOT)[0], available=False)
     if os.path.isdir(os.path.join(ROOT, ".git")) and not NO_DOCKER:
         subprocess.run(["git", "add", "-A"], cwd=ROOT, capture_output=True)
-        subprocess.run(["git", "-c", "user.name=updater", "-c", "user.email=updater@local", "commit", "-qm", f"update from github {sha[:10]}: {subject}"], cwd=ROOT, capture_output=True)
+        subprocess.run(["git", "-c", "user.name=updater", "-c", "user.email=updater@local", "commit", "-qm", f"update to {tag}: {subject}"], cwd=ROOT, capture_output=True)
 
 
 def do_apply(r, rollback_from=None):
@@ -271,10 +344,12 @@ def do_apply(r, rollback_from=None):
             ok = True
         save(phase="done" if ok else "failed", ok=ok, msg="به نسخهٔ قبل برگشت." if ok else "بازگشت انجام شد ولی سرویس سالم بالا نیامد؛ لاگ را ببینید.")
         return
-    save(phase="fetching", msg="دریافت آخرین نسخه از GitHub…", ok=None)
-    info = sync(c["repo"], c["branch"])
-    save(remote=info["sha"], remote_subject=info["subject"], remote_at=info["date"], remote_version=info["version"], checked_at=now())
-    if not newer(info["sha"], c.get("installed")) and not r["force"]:
+    save(phase="fetching", msg="دریافت و بررسی امضای آخرین نسخه از GitHub…", ok=None)
+    info = sync()
+    save(remote=info["tag"], remote_subject=info["subject"], remote_at=info["date"], remote_version=info["tag"][1:], checked_at=now())
+    if ver(info["tag"]) < ver(c.get("installed")):
+        raise RuntimeError(f"نسخهٔ {info['tag']} قدیمی‌تر از نسخهٔ نصب‌شده است؛ نصب نشد")
+    if info["tag"] == c.get("installed") and not r["force"]:
         save(phase="uptodate", ok=True, msg="نسخهٔ شما همین حالا به‌روز است.")
         return
     save(phase="checking", msg="بررسی فایل‌های نسخهٔ جدید…")
@@ -287,7 +362,7 @@ def do_apply(r, rollback_from=None):
         save(phase="building", msg="کپی فایل‌ها و ساخت نسخهٔ جدید (چند دقیقه)…")
         put_files(SRC)
         if NO_DOCKER:
-            finish_ok(info["sha"], info["subject"]); save(phase="done", ok=True, msg="انجام شد."); return
+            finish_ok(info["tag"], info["subject"]); save(phase="done", ok=True, msg="انجام شد."); return
         compose("pull", "--ignore-buildable", "--ignore-pull-failures", check=False)   # fresh caddy/postgres/... images
         compose("build", "--pull", "web", "worker", "wa")
         save(phase="restarting", msg="راه‌اندازی مجدد سرویس‌ها…")
@@ -305,36 +380,31 @@ def do_apply(r, rollback_from=None):
         finally:
             save(phase="rolled_back", ok=False, msg=f"به‌روزرسانی ناموفق بود و نسخهٔ قبل برگردانده شد ({clean(e)[:160]}). پشتیبان دیتابیس: {name}")
         return
-    finish_ok(info["sha"], info["subject"])
-    save(phase="done", ok=True, installed=info["sha"], msg="به‌روزرسانی انجام شد.")
+    finish_ok(info["tag"], info["subject"])
+    save(phase="done", ok=True, installed=info["tag"], msg="به‌روزرسانی انجام شد.")
 
 
 def handle(r):
     global TOKEN
     c = cfg()
-    if r["repo"]:
-        c = put_cfg(repo=r["repo"], branch=r["branch"])
     if r["clear_token"]:
         c = put_cfg(token="")
     if r["token"]:
         c = put_cfg(token=r["token"])
     TOKEN = c.get("token") or ""
-    save(id=r["id"], repo=c.get("repo", ""), branch=c.get("branch", "main"), has_token=bool(TOKEN), installed=c.get("installed", ""), installed_at=c.get("installed_at", ""), installed_subject=c.get("subject", ""),
+    save(id=r["id"], repo=REPO, has_token=bool(TOKEN), installed=c.get("installed", ""), installed_at=c.get("installed_at", ""), installed_subject=c.get("subject", ""),
          installed_version=version(ROOT)[0],
          backups=backups(), log=[])
     if r["action"] == "config":
         save(phase="idle", ok=True, msg="تنظیمات ذخیره شد.")
         return
-    if not c.get("repo"):
-        save(phase="failed", ok=False, msg="آدرس مخزن GitHub تنظیم نشده است.")
-        return
     try:
         if r["action"] == "check":
             save(phase="fetching", msg="بررسی نسخهٔ جدید…", ok=None)
-            info = sync(c["repo"], c["branch"])
-            new = newer(info["sha"], c.get("installed"))
-            save(remote=info["sha"], remote_subject=info["subject"], remote_at=info["date"], remote_version=info["version"], checked_at=now(), phase="idle", ok=True,
-                 msg=f"نسخهٔ {info['version'] or 'جدید'} آماده است." if new else "نسخهٔ شما به‌روز است.", available=new)
+            info = sync()
+            new = ver(info["tag"]) > ver(c.get("installed"))
+            save(remote=info["tag"], remote_subject=info["subject"], remote_at=info["date"], remote_version=info["tag"][1:], checked_at=now(), phase="idle", ok=True,
+                 msg="نسخهٔ جدید آماده است." if new else "نسخهٔ شما به‌روز است.", available=new)
         elif r["action"] == "apply":
             do_apply(r)
         elif r["action"] == "rollback":
@@ -353,16 +423,18 @@ def prepare():
     for p in (PRIV, IPC, INBOX, WORK, BACK):
         os.makedirs(p, exist_ok=True)
     os.chmod(PRIV, 0o700); os.chmod(WORK, 0o700); os.chmod(BACK, 0o700)
-    os.chmod(IPC, 0o755); os.chmod(INBOX, 0o1777)        # the panel (uid 10001) may add files, never read others
+    os.chmod(IPC, 0o750); os.chmod(INBOX, 0o700)        # ipc: root + panel group; inbox: the panel uid only (root reads it anyway)
+    if os.geteuid() == 0:
+        os.chown(IPC, 0, PANEL_UID); os.chown(INBOX, PANEL_UID, PANEL_UID)
 
 
 def cli(argv):
-    """update.py cli <check|apply|rollback|config> [--repo URL] [--branch B] [--token T] [--force]  -> prints progress, exit 0 when ok."""
+    """update.py cli <check|apply|rollback|config> [--token T] [--force] [--installed vX.Y.Z]  -> prints progress, exit 0 when ok."""
     import argparse
     a = argparse.ArgumentParser(prog="update.py cli")
     a.add_argument("action", choices=("check", "apply", "rollback", "config"))
-    a.add_argument("--repo", default=""); a.add_argument("--branch", default="main"); a.add_argument("--token", default=os.environ.get("GITHUB_TOKEN", ""))
-    a.add_argument("--force", action="store_true"); a.add_argument("--installed", default="", help="record this commit as installed (used by the installer)")
+    a.add_argument("--token", default=os.environ.get("GITHUB_TOKEN", ""))
+    a.add_argument("--force", action="store_true"); a.add_argument("--installed", default="", help="record this release tag as installed (used by the installer)")
     o = a.parse_args(argv)
     prepare()
     lock = open(LOCK, "a")
@@ -370,9 +442,9 @@ def cli(argv):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("another update is running", file=sys.stderr); return 2
-    r = {"id": "cli", "action": o.action, "repo": o.repo, "branch": o.branch or "main", "token": o.token, "clear_token": False, "force": o.force}
-    if o.repo and not REPO_RE.fullmatch(o.repo) or not BRANCH_RE.fullmatch(r["branch"]) or (o.token and not TOKEN_RE.fullmatch(o.token)):
-        print("invalid repo / branch / token", file=sys.stderr); return 2
+    r = {"id": "cli", "action": o.action, "token": o.token, "clear_token": False, "force": o.force}
+    if (o.token and not TOKEN_RE.fullmatch(o.token)) or (o.installed and not TAG_RE.fullmatch(o.installed)):
+        print("invalid token / release tag", file=sys.stderr); return 2
     if o.installed:
         put_cfg(installed=o.installed, installed_at=now())
     try:
@@ -427,5 +499,13 @@ def run():
     return 0
 
 
+def main(argv):
+    if argv[:1] == ["cli"]:
+        return cli(argv[1:])
+    if argv[:1] == ["digest"] and len(argv) == 2:          # used by the release tool
+        print(tree_digest(argv[1])); return 0
+    return run()
+
+
 if __name__ == "__main__":
-    sys.exit(cli(sys.argv[2:]) if len(sys.argv) > 1 and sys.argv[1] == "cli" else run())
+    sys.exit(main(sys.argv[1:]))

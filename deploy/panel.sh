@@ -64,7 +64,7 @@ for o in Outbound.objects.filter(status='failed').order_by('-id')[:3]: print('FA
 cmd_logs() { dc logs -f --tail=100 "$@"; }
 
 cmd_update() {
-  [ -f .update/cfg.json ] || { echo "No update source is set. Open the panel: Settings → Update, or re-run the installer." >&2; exit 1; }
+  [ -d .update ] || { echo "The updater is not installed: bash deploy/install-updater.sh" >&2; exit 1; }
   local act=apply a=()
   for x in "$@"; do case $x in --check) act=check;; --force) a+=(--force);; --rollback) act=rollback;; esac; done
   DIRECT_ROOT="$ROOT" python3 "$ROOT/deploy/update.py" cli "$act" "${a[@]}"

@@ -103,9 +103,10 @@ class Backup(TestCase):
 
 class UpdaterPanel(TestCase):
     def setUp(self):
-        User.objects.create_superuser("a", "", "p"); self.client.login(username="a", password="p")
+        User.objects.create_superuser("a", "", "p"); User.objects.create_user("u", "", "p")
+        self.client.login(username="a", password="p")
         self.tmp = tempfile.mkdtemp(); os.makedirs(os.path.join(self.tmp, "inbox"))
-        self.ov = override_settings(); updater.IPC = self.tmp
+        updater.IPC = self.tmp
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True); updater.IPC = os.environ.get("UPDATE_DIR", "/srv/update")
@@ -119,13 +120,12 @@ class UpdaterPanel(TestCase):
     def test_only_update_button_and_version_in_general_tab(self):
         json.dump({"repo": "https://github.com/me/panel", "phase": "idle"}, open(os.path.join(self.tmp, "state.json"), "w"))
         h = self.client.get("/settings/?tab=general").content.decode()
-        self.assertIn('value="upd_apply"', h); self.assertRegex(h, r"\d+\.\d+\.\d+\.\d+"); self.assertIn('value="camp_export"', h)
+        self.assertIn('value="upd_apply"', h); self.assertRegex(h, r"\d+\.\d+\.\d+"); self.assertIn('value="camp_export"', h)
         for gone in ('name="repo"', 'name="token"', "upd_check", "upd_rollback", "upd_save", "?tab=update", "?tab=backup"):
             self.assertNotIn(gone, h, gone)
         self.assertEqual(self.client.get("/settings/?tab=update")["Location"], "/settings/?tab=general")
 
-    def test_apply_needs_repo_never_overlaps_and_ignores_old_actions(self):
-        self.client.post("/settings/", {"act": "upd_apply"}); self.assertEqual(self.reqs(), [])
+    def test_apply_never_overlaps_and_ignores_old_actions(self):
         json.dump({"repo": "https://github.com/me/panel", "phase": "idle"}, open(os.path.join(self.tmp, "state.json"), "w"))
         for act in ("upd_save", "upd_check", "upd_rollback"):
             self.client.post("/settings/", {"act": act, "repo": "https://github.com/x/y"})
@@ -137,71 +137,134 @@ class UpdaterPanel(TestCase):
     def test_state_never_leaks_token(self):
         json.dump({"repo": "https://github.com/me/panel", "phase": "done", "has_token": True, "token": "SECRET123456", "log": ["x"]}, open(os.path.join(self.tmp, "state.json"), "w"))
         self.assertNotIn("SECRET123456", self.client.get("/settings/?tab=general").content.decode())
+
+    def test_normal_admin_cannot_touch_the_updater(self):
+        json.dump({"phase": "idle", "log": ["x"]}, open(os.path.join(self.tmp, "state.json"), "w"))
+        self.client.logout(); self.client.login(username="u", password="p")
+        for act in ("upd_save", "upd_check", "upd_apply", "upd_rollback"):
+            self.client.post("/settings/", {"act": act, "token": "ghp_abcdefgh1234"})
+        self.assertEqual(self.reqs(), [])
+        self.assertEqual(self.client.get("/settings/update/state/").status_code, 403)
+        h = self.client.get("/settings/?tab=general").content.decode()
+        self.assertNotIn('value="upd_apply"', h); self.assertNotIn('id="upd"', h)
+
+    def test_request_carries_only_the_allowed_keys(self):
+        self.client.post("/settings/", {"act": "upd_apply", "repo": "https://github.com/evil/x", "branch": "dev"})
+        (r, mode), = self.reqs()
+        self.assertEqual((set(r), r["action"], mode), ({"id", "action", "token", "clear_token", "force"}, "apply", "0o600"))
         self.assertNotIn("SECRET123456", self.client.get("/settings/update/state/").content.decode())
         self.client.logout(); self.assertEqual(self.client.get("/settings/update/state/").status_code, 302)
 
 
-@unittest.skipUnless(shutil.which("git") and shutil.which("rsync"), "host tool: runs where git+rsync exist (see deploy/install-updater.sh)")
+@unittest.skipUnless(shutil.which("git") and shutil.which("rsync") and shutil.which("ssh-keygen"), "host tool: runs where git+rsync+ssh-keygen exist")
 class HostUpdater(SimpleTestCase):
-    """deploy/update.py against a real git repo, with docker steps switched off."""
-    def sh(self, *a, cwd=None):
-        return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    """deploy/update.py against a real signed git repo, docker steps switched off."""
+    def sh(self, *a, cwd=None, env=None):
+        return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True, env=env).stdout.strip()
 
     def setUp(self):
         self.t = tempfile.mkdtemp(); self.upstream, self.root = os.path.join(self.t, "up"), os.path.join(self.t, "root")
-        os.makedirs(self.upstream); os.makedirs(self.root)
+        os.makedirs(self.upstream); os.makedirs(os.path.join(self.root, "deploy"))
         repo = "/app" if os.path.isfile("/app/deploy/update.py") else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.script = os.path.join(repo, "deploy", "update.py")
-        for rel, txt in {"VERSION": "5.0.0.1", "manage.py": "v1", "docker-compose.yml": "x", "Dockerfile": "x", "requirements.txt": "x", "deploy/update.py": "x", "direct/settings.py": "x", "app.txt": "one"}.items():
-            for base in (self.upstream,):
-                os.makedirs(os.path.dirname(os.path.join(base, rel)), exist_ok=True); open(os.path.join(base, rel), "w").write(txt)
-        self.git = lambda *a, cwd=self.upstream: self.sh("git", "-c", "user.name=t", "-c", "user.email=t@t", *a, cwd=cwd)
-        self.git("init", "-q", "-b", "main"); self.git("add", "-A"); self.git("commit", "-qm", "first")
+        self.key, self.bad = os.path.join(self.t, "k"), os.path.join(self.t, "evil")
+        for k in (self.key, self.bad):
+            self.sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", k)
+        signers = 'r namespaces="git" ' + open(self.key + ".pub").read().split(" ")[0] + " " + open(self.key + ".pub").read().split(" ")[1] + "\n"
+        for rel, txt in {"manage.py": "v1", "docker-compose.yml": "x", "Dockerfile": "x", "requirements.txt": "x", "deploy/update.py": "x", "direct/settings.py": "x", "app.txt": "one", "VERSION": "1.0.0", "deploy/allowed_signers": signers}.items():
+            os.makedirs(os.path.dirname(os.path.join(self.upstream, rel)), exist_ok=True); open(os.path.join(self.upstream, rel), "w").write(txt)
+        open(os.path.join(self.root, "deploy", "allowed_signers"), "w").write(signers)
+        self.git = lambda *a: self.sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "gpg.format=ssh", *a, cwd=self.upstream)
+        self.git("init", "-q", "-b", "main"); self.git("add", "-A"); self.git("commit", "-qm", "first"); self.release("v1.0.0")
         open(os.path.join(self.root, ".env"), "w").write("SECRET=keepme"); open(os.path.join(self.root, "app.txt"), "w").write("old")
-        self.env = {**os.environ, "DIRECT_ROOT": self.root, "DIRECT_UPDATE_NO_DOCKER": "1", "DIRECT_UPDATE_ALLOW_LOCAL": "1"}
+        self.env = {**os.environ, "DIRECT_ROOT": self.root, "DIRECT_UPDATE_NO_DOCKER": "1", "DIRECT_UPDATE_ALLOW_LOCAL": "1",
+                    "DIRECT_UPDATE_REPO": "file://" + self.upstream, "DIRECT_PANEL_UID": str(os.getuid())}
 
     def tearDown(self):
         shutil.rmtree(self.t, ignore_errors=True)
 
-    def ask(self, **req):
+    def release(self, tag, key=None, digest=None):
+        d = tempfile.mkdtemp(dir=self.t)
+        self.sh("sh", "-c", f"git -C {self.upstream} archive HEAD | tar -x -C {d}")
+        digest = digest or self.sh(sys.executable, self.script, "digest", d)
+        self.git("-c", f"user.signingkey={key or self.key}", "tag", "-s", tag, "-m", "rel", "-m", f"sha256: {digest}")
+
+    def change(self, txt, tag, **kw):
+        open(os.path.join(self.upstream, "app.txt"), "w").write(txt); open(os.path.join(self.upstream, "VERSION"), "w").write(tag[1:])
+        self.git("commit", "-qam", txt); self.release(tag, **kw)
+
+    def ask(self, name="t1.json", mode=0o600, raw=None, **req):
         ib = os.path.join(self.root, ".update", "ipc", "inbox"); os.makedirs(ib, exist_ok=True)
-        json.dump({"id": "t1", **req}, open(os.path.join(ib, "t1.json"), "w"))
-        p = subprocess.run([sys.executable, self.script], env=self.env, capture_output=True, text=True, timeout=120)
-        self.assertEqual(p.returncode, 0, p.stderr)
+        p = os.path.join(ib, name); open(p, "w").write(raw if raw is not None else json.dumps({"id": "t1", **req})); os.chmod(p, mode)
+        r = subprocess.run([sys.executable, self.script], env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
         return json.load(open(os.path.join(self.root, ".update", "ipc", "state.json")))
 
-    def test_apply_updates_files_keeps_env_and_reports_state(self):
-        repo = "file://" + self.upstream
-        st = self.ask(action="apply", repo=repo, branch="main")
-        self.assertEqual((st["phase"], st["ok"]), ("done", True), st)
-        self.assertEqual(open(os.path.join(self.root, "app.txt")).read(), "one")
-        self.assertEqual(open(os.path.join(self.root, ".env")).read(), "SECRET=keepme")
-        self.assertTrue(st["backups"]); self.assertEqual(st["installed"], self.git("rev-parse", "HEAD"))
-        st = self.ask(action="apply", repo=repo, branch="main"); self.assertEqual(st["phase"], "uptodate")
-        open(os.path.join(self.upstream, "app.txt"), "w").write("two"); self.git("commit", "-qam", "second")
-        st = self.ask(action="check", repo=repo, branch="main"); self.assertFalse(st["available"])   # a commit without a VERSION bump is not a release
-        open(os.path.join(self.upstream, "VERSION"), "w").write("5.0.0.2"); self.git("commit", "-qam", "release")
-        st = self.ask(action="check", repo=repo, branch="main"); self.assertTrue(st["available"]); self.assertEqual(st["remote_version"], "5.0.0.2")
-        st = self.ask(action="apply", repo=repo, branch="main"); self.assertEqual(st["phase"], "done", st)
-        self.assertEqual(open(os.path.join(self.root, "app.txt")).read(), "two")
-        st = self.ask(action="rollback"); self.assertEqual(st["phase"], "done")
-        self.assertEqual(open(os.path.join(self.root, "app.txt")).read(), "one")
+    def app(self):
+        return open(os.path.join(self.root, "app.txt")).read()
 
-    def test_incomplete_repo_is_refused_and_nothing_changes(self):
-        os.unlink(os.path.join(self.upstream, "Dockerfile")); self.git("commit", "-qam", "broken")
-        st = self.ask(action="apply", repo="file://" + self.upstream, branch="main")
+    def test_signed_release_installs_keeps_env_checks_and_rolls_back(self):
+        st = self.ask(action="apply"); self.assertEqual((st["phase"], st["ok"], st["installed"]), ("done", True, "v1.0.0"), st)
+        self.assertEqual((self.app(), open(os.path.join(self.root, ".env")).read()), ("one", "SECRET=keepme"))
+        self.assertEqual(self.ask(action="apply")["phase"], "uptodate")
+        self.change("two", "v1.1.0")
+        self.assertTrue(self.ask(action="check")["available"])
+        st = self.ask(action="apply"); self.assertEqual((st["phase"], self.app()), ("done", "two"), st)
+        self.assertEqual(self.ask(action="rollback")["phase"], "done"); self.assertEqual(self.app(), "one")
+
+    def test_unsigned_wrong_key_and_bad_checksum_are_refused(self):
+        self.ask(action="apply")
+        self.change("unsigned", "v1.0.1"); self.git("tag", "-d", "v1.0.1"); self.git("tag", "-a", "v1.0.1", "-m", "sha256: " + "0" * 64)
+        st = self.ask(action="apply"); self.assertEqual(st["phase"], "failed", st); self.assertIn("امضا", st["msg"])
+        self.change("evil", "v1.0.2", key=self.bad)
+        st = self.ask(action="apply"); self.assertEqual(st["phase"], "failed", st); self.assertIn("امضا", st["msg"])
+        self.change("tampered", "v1.0.3", digest="f" * 64)
+        st = self.ask(action="apply"); self.assertEqual(st["phase"], "failed", st); self.assertIn("SHA-256", st["msg"])
+        self.assertEqual(self.app(), "one")
+
+    def test_untagged_commits_are_never_installed(self):
+        self.ask(action="apply")
+        open(os.path.join(self.upstream, "app.txt"), "w").write("branch-head"); self.git("commit", "-qam", "wip")
+        st = self.ask(action="apply", force=True); self.assertEqual(self.app(), "one", st)
+
+    def test_incomplete_release_is_refused_and_nothing_changes(self):
+        os.unlink(os.path.join(self.upstream, "Dockerfile")); open(os.path.join(self.upstream, "VERSION"), "w").write("2.0.0"); self.git("commit", "-qam", "broken"); self.release("v2.0.0")
+        st = self.ask(action="apply")
         self.assertEqual((st["phase"], st["ok"]), ("failed", False)); self.assertIn("Dockerfile", st["msg"])
-        self.assertEqual(open(os.path.join(self.root, "app.txt")).read(), "old")
+        self.assertEqual(self.app(), "old")
+
+    def test_tag_must_match_version_file(self):
+        self.ask(action="apply")
+        open(os.path.join(self.upstream, "app.txt"), "w").write("mismatch"); self.git("commit", "-qam", "m"); self.release("v1.5.0")   # VERSION still 1.0.0
+        st = self.ask(action="apply"); self.assertEqual(st["phase"], "failed", st); self.assertIn("VERSION", st["msg"]); self.assertEqual(self.app(), "one")
 
     def test_hostile_requests_are_ignored(self):
-        for bad in ({"action": "apply", "repo": "https://evil.com/a/b", "branch": "main"}, {"action": "apply", "repo": "file:///etc", "branch": "main"},
-                    {"action": "apply", "repo": "https://github.com/a/b", "branch": "main;id"}, {"action": "rm", "repo": "", "branch": "main"},
-                    {"action": "apply", "repo": "https://github.com/a/b", "branch": "../x"}, {"action": "config", "repo": "", "branch": "main", "token": "a b;c"}):
+        for bad in ({"action": "apply", "repo": "https://evil.com/a/b"}, {"action": "apply", "branch": "main;id"}, {"action": "rm"},
+                    {"action": "config", "token": "a b;c"}, {"action": "apply", "force": "yes"}, {"action": "apply", "id": "../x"}):
             st = self.ask(**bad); self.assertEqual(st["phase"], "failed", bad)
-        self.assertEqual(open(os.path.join(self.root, "app.txt")).read(), "old")
+        self.assertEqual(self.ask(raw="[]")["phase"], "failed")
+        self.assertEqual(self.ask(mode=0o644, action="apply")["phase"], "failed")       # sender check: must be a 0600 file
+        self.assertEqual(self.app(), "old")
 
-    def test_token_never_lands_in_state_or_log(self):
-        st = self.ask(action="config", repo="https://github.com/a/b", branch="main", token="ghp_SECRETSECRET1234")
+    def test_wrong_owner_is_ignored(self):
+        self.env["DIRECT_PANEL_UID"] = str(os.getuid() + 1)
+        st = self.ask(action="apply"); self.assertEqual(st["phase"], "failed"); self.assertEqual(self.app(), "old")
+
+    def test_ipc_permissions_and_token_never_in_state(self):
+        st = self.ask(action="config", token="ghp_SECRETSECRET1234")
         self.assertNotIn("SECRETSECRET", json.dumps(st)); self.assertTrue(st["has_token"])
-        cfg = os.path.join(self.root, ".update", "cfg.json"); self.assertEqual(oct(os.stat(cfg).st_mode & 0o777), "0o600")
-        self.assertEqual(oct(os.stat(os.path.join(self.root, ".update")).st_mode & 0o777), "0o700")
+        mode = lambda *p: oct(os.stat(os.path.join(self.root, ".update", *p)).st_mode & 0o7777)
+        self.assertEqual((mode("cfg.json"), mode(), mode("ipc"), mode("ipc", "inbox"), mode("ipc", "state.json")), ("0o600", "0o700", "0o750", "0o700", "0o640"))
+
+
+class ComposePolicy(SimpleTestCase):
+    def test_policy(self):
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("upd", os.path.join(here, "deploy", "update.py")); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        ok = {"services": {"web": {"volumes": [{"type": "bind", "source": os.path.join(m.ROOT, ".update/ipc")}, {"type": "volume", "source": "media"}]}, "caddy": {"cap_add": ["NET_BIND_SERVICE"]}}}
+        self.assertEqual(m.compose_policy(ok), [])
+        for svc in ({"privileged": True}, {"network_mode": "host"}, {"pid": "host"}, {"cap_add": ["SYS_ADMIN"]}, {"devices": ["/dev/sda"]},
+                    {"security_opt": ["seccomp:unconfined"]}, {"volumes": [{"type": "bind", "source": "/"}]}, {"volumes": [{"type": "bind", "source": "/var/run/docker.sock"}]},
+                    {"volumes": [{"type": "bind", "source": m.ROOT + "/../etc"}]}):
+            self.assertTrue(m.compose_policy({"services": {"x": svc}}), svc)
