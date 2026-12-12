@@ -156,7 +156,7 @@ ensure_docker() {
   ok docker_ok "$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo ok)"
 }
 
-port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+port_busy() { [ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]; }
 is_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || [ "$1" = localhost ]; }
 slug()  { basename "$ROOT" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n_-' '_' | sed 's/^[_-]*//'; }
 v_opt_key() { v_opt "$1" v_key; }; v_opt_url() { v_opt "$1" v_url; }; v_opt_tg() { v_opt "$1" v_tgtoken; }
@@ -263,9 +263,9 @@ FW_ADDED=
 setup_firewall() {
   [ "$NO_FIREWALL" = 1 ] && return 0
   local ports="$HTTP_PORT $HTTPS_PORT" p
-  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+  if command -v ufw >/dev/null && [[ $(ufw status 2>/dev/null) == *"Status: active"* ]]; then
     for p in $ports; do
-      ufw status | grep -Eq "^$p(/tcp)? +ALLOW" && continue
+      grep -Eq "^$p(/tcp)? +ALLOW" <<<"$(ufw status)" && continue
       ufw allow "$p/tcp" comment direct-panel >/dev/null && FW_ADDED="$FW_ADDED $p"
     done
     ok fw_open "$ports"
